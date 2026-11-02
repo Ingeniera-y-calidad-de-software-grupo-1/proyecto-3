@@ -1,0 +1,1209 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  apiIdentidad,
+  BloqueEstructura,
+  CondicionVigenciaPlan,
+  ConvencionCarga,
+  CuentaAutenticada,
+  ErrorApi,
+  PaginaHistorialSesionesDto,
+  VistaDetallePlanDto,
+  VistaDetalleSesionDto,
+  VistaDiaPlanDto,
+  VistaOcurrenciaPlanDto,
+  VistaResumenPlanDto,
+  VistaResumenSesionDto,
+} from '../services/api';
+import { AlumnoEntrenamientoSection } from './AlumnoEntrenamientoSection';
+
+interface AlumnoMisPlanesSectionProps {
+  cuentaAlumno: CuentaAutenticada;
+  onSesionExpirada: (mensaje: string) => void;
+}
+
+function formatearVigencia(condicion: CondicionVigenciaPlan | null): string {
+  switch (condicion) {
+    case 'VIGENTE':
+      return 'Vigente';
+    case 'FUTURO':
+      return 'Futuro';
+    case 'VENCIDO':
+      return 'Vencido';
+    default:
+      return 'Publicado';
+  }
+}
+
+function clasePillVigencia(condicion: CondicionVigenciaPlan | null): string {
+  switch (condicion) {
+    case 'VIGENTE':
+      return 'pill-active';
+    case 'FUTURO':
+      return 'pill-info';
+    case 'VENCIDO':
+      return 'pill-inactive';
+    default:
+      return 'pill-inactive';
+  }
+}
+
+function formatearConvencionCarga(
+  admiteCarga: boolean,
+  convencion: ConvencionCarga | null,
+): string {
+  if (!admiteCarga) {
+    return 'Sin carga externa';
+  }
+  switch (convencion) {
+    case 'TOTAL':
+      return 'Carga total';
+    case 'POR_MANCUERNA':
+      return 'Por mancuerna';
+    case 'MAQUINA':
+      return 'Selector en máquina';
+    default:
+      return 'Con carga';
+  }
+}
+
+function formatearEstadoSesion(estado: VistaDetalleSesionDto['estado']): string {
+  switch (estado) {
+    case 'EN_CURSO':
+      return 'En curso';
+    case 'FINALIZADA':
+      return 'Finalizada';
+    case 'CANCELADA':
+      return 'Cancelada';
+  }
+}
+
+export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
+  cuentaAlumno,
+  onSesionExpirada,
+}) => {
+  const [planes, setPlanes] = useState<VistaResumenPlanDto[]>([]);
+  const [cargandoPlanes, setCargandoPlanes] = useState(false);
+  const [errorPlanes, setErrorPlanes] = useState<string | null>(null);
+
+  const [planDetalle, setPlanDetalle] = useState<VistaDetallePlanDto | null>(null);
+  const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [semanaSeleccionada, setSemanaSeleccionada] = useState<number>(1);
+
+  // Vista ampliada de un día (MCA-06.2)
+  const [diaAmpliadoId, setDiaAmpliadoId] = useState<string | null>(null);
+
+  // Detalle de ocurrencia y reproductor de video bajo demanda (MCA-06.3)
+  const [ocurrenciaDetalleAbiertaId, setOcurrenciaDetalleAbiertaId] = useState<string | null>(null);
+  const [ocurrenciaVideoReproduciendoId, setOcurrenciaVideoReproduciendoId] = useState<
+    string | null
+  >(null);
+
+  // Sesión de entrenamiento abierta o consultada (HU-06 / HU-07 / MCA-09.1)
+  const [sesionEnCurso, setSesionEnCurso] = useState<VistaDetalleSesionDto | null>(null);
+  const [sesionActivaVista, setSesionActivaVista] = useState<{
+    sesion: VistaDetalleSesionDto;
+    retomada: boolean;
+  } | null>(null);
+  const [iniciandoDiaId, setIniciandoDiaId] = useState<string | null>(null);
+
+  // Historial paginado de sesiones del alumno (MCA-09.1)
+  const [historialSesiones, setHistorialSesiones] = useState<PaginaHistorialSesionesDto | null>(
+    null,
+  );
+  const [paginaSesiones, setPaginaSesiones] = useState(1);
+  const [cargandoSesiones, setCargandoSesiones] = useState(false);
+
+  const cambiarSemanaSeleccionada = (planId: string, sem: number) => {
+    setSemanaSeleccionada(sem);
+    try {
+      localStorage.setItem(`gym_semana_seleccionada_${planId}`, String(sem));
+    } catch {
+      // ignorar error de localStorage
+    }
+  };
+
+  const cargarMisSesiones = useCallback(
+    async (pagina = 1) => {
+      setCargandoSesiones(true);
+      try {
+        const [enCursoRes, listadoRes] = await Promise.all([
+          typeof apiIdentidad.obtenerMiSesionEnCurso === 'function'
+            ? apiIdentidad.obtenerMiSesionEnCurso()
+            : Promise.resolve(null),
+          typeof apiIdentidad.listarMisSesiones === 'function'
+            ? apiIdentidad.listarMisSesiones(pagina)
+            : Promise.resolve({
+                items: [],
+                pagina: 1,
+                tamanoPagina: 20,
+                totalItems: 0,
+                totalPaginas: 0,
+              }),
+        ]);
+        setSesionEnCurso(enCursoRes ?? null);
+        if (listadoRes) {
+          setHistorialSesiones(listadoRes);
+          setPaginaSesiones(listadoRes.pagina);
+        }
+      } catch (err) {
+        if (err instanceof ErrorApi && err.status === 401) {
+          onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+        }
+      } finally {
+        setCargandoSesiones(false);
+      }
+    },
+    [onSesionExpirada],
+  );
+
+  const abrirPlanPublicado = useCallback(
+    async (planId: string) => {
+      setCargandoDetalle(true);
+      setErrorPlanes(null);
+      setDiaAmpliadoId(null);
+      setOcurrenciaDetalleAbiertaId(null);
+      setOcurrenciaVideoReproduciendoId(null);
+
+      try {
+        const detalle = await apiIdentidad.obtenerMiPlanPublicado(planId);
+        setPlanDetalle(detalle);
+
+        try {
+          const guardada = localStorage.getItem(`gym_semana_seleccionada_${detalle.id}`);
+          const numGuardado = guardada ? Number(guardada) : 1;
+          const semanaValida =
+            Number.isInteger(numGuardado) &&
+            numGuardado >= 1 &&
+            numGuardado <= (detalle.semanas ?? 4)
+              ? numGuardado
+              : 1;
+          setSemanaSeleccionada(semanaValida);
+        } catch {
+          setSemanaSeleccionada(1);
+        }
+      } catch (err) {
+        if (err instanceof ErrorApi && err.status === 401) {
+          onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+          return;
+        }
+        setErrorPlanes(
+          err instanceof Error ? err.message : 'No se pudo cargar el detalle del plan.',
+        );
+      } finally {
+        setCargandoDetalle(false);
+      }
+    },
+    [onSesionExpirada],
+  );
+
+  const cargarMisPlanes = useCallback(async () => {
+    setCargandoPlanes(true);
+    setErrorPlanes(null);
+    try {
+      const data = await apiIdentidad.listarMisPlanes();
+      setPlanes(data.planes);
+
+      if (data.planes.length > 0 && !planDetalle) {
+        const preferido =
+          data.planes.find((p) => p.condicionVigencia === 'VIGENTE') ?? data.planes[0];
+        await abrirPlanPublicado(preferido.id);
+      }
+    } catch (err) {
+      if (err instanceof ErrorApi && err.status === 401) {
+        onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+        return;
+      }
+      setErrorPlanes(
+        err instanceof Error ? err.message : 'No se pudieron consultar tus planes publicados.',
+      );
+    } finally {
+      setCargandoPlanes(false);
+    }
+  }, [abrirPlanPublicado, onSesionExpirada, planDetalle]);
+
+  useEffect(() => {
+    cargarMisPlanes();
+    cargarMisSesiones(1);
+  }, [cargarMisPlanes, cargarMisSesiones]);
+
+  const abrirDiaAmpliado = (dia: VistaDiaPlanDto) => {
+    setDiaAmpliadoId(dia.id);
+    setOcurrenciaDetalleAbiertaId(null);
+    setOcurrenciaVideoReproduciendoId(null);
+  };
+
+  const volverVistaCompletaPlan = () => {
+    setDiaAmpliadoId(null);
+    setOcurrenciaDetalleAbiertaId(null);
+    setOcurrenciaVideoReproduciendoId(null);
+  };
+
+  const alternarDetalleOcurrencia = (oc: VistaOcurrenciaPlanDto) => {
+    if (ocurrenciaDetalleAbiertaId === oc.id) {
+      setOcurrenciaDetalleAbiertaId(null);
+      setOcurrenciaVideoReproduciendoId(null);
+    } else {
+      setOcurrenciaDetalleAbiertaId(oc.id);
+      setOcurrenciaVideoReproduciendoId(null);
+    }
+  };
+
+  const manejarIniciarEntrenamiento = async (
+    planId: string,
+    diaPlanId: string,
+    semana?: number,
+  ) => {
+    setIniciandoDiaId(diaPlanId);
+    setErrorPlanes(null);
+    try {
+      const res = await apiIdentidad.iniciarEntrenamiento({ planId, diaPlanId, semana });
+      setSesionEnCurso(res.sesion.estado === 'EN_CURSO' ? res.sesion : null);
+      setSesionActivaVista({ sesion: res.sesion, retomada: res.retomada });
+    } catch (err) {
+      if (err instanceof ErrorApi && err.status === 401) {
+        onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+        return;
+      }
+      setErrorPlanes(
+        err instanceof Error ? err.message : 'No se pudo iniciar la sesión de entrenamiento.',
+      );
+    } finally {
+      setIniciandoDiaId(null);
+    }
+  };
+
+  const manejarAbrirSesionHistorial = async (sesionId: string) => {
+    setErrorPlanes(null);
+    try {
+      const detalle = await apiIdentidad.obtenerMiSesion(sesionId);
+      setSesionActivaVista({ sesion: detalle, retomada: false });
+    } catch (err) {
+      if (err instanceof ErrorApi && err.status === 401) {
+        onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+        return;
+      }
+      setErrorPlanes(
+        err instanceof Error ? err.message : 'No se pudo abrir la sesión seleccionada.',
+      );
+    }
+  };
+
+  const manejarActualizarSesionDesdeEntrenamiento = (actualizada: VistaDetalleSesionDto) => {
+    setSesionActivaVista((prev) =>
+      prev ? { sesion: actualizada, retomada: false } : { sesion: actualizada, retomada: false },
+    );
+    setSesionEnCurso(actualizada.estado === 'EN_CURSO' ? actualizada : null);
+    cargarMisSesiones(paginaSesiones);
+  };
+
+  if (sesionActivaVista) {
+    return (
+      <section
+        className="section-container"
+        aria-labelledby="titulo-entrenamiento-alumno"
+        data-testid="alumno-mis-planes-section"
+      >
+        <AlumnoEntrenamientoSection
+          sesionInicial={sesionActivaVista.sesion}
+          retomadaInicial={sesionActivaVista.retomada}
+          onActualizarSesion={manejarActualizarSesionDesdeEntrenamiento}
+          onVolver={() => {
+            setSesionActivaVista(null);
+            cargarMisSesiones(paginaSesiones);
+          }}
+          onSesionExpirada={onSesionExpirada}
+        />
+      </section>
+    );
+  }
+
+  const diaAmpliadoActual = planDetalle?.dias.find((d) => d.id === diaAmpliadoId) ?? null;
+  const planEsVigente = planDetalle?.condicionVigencia === 'VIGENTE';
+  const esCircuito = planDetalle?.modalidad === 'CIRCUITO_SEMANAL';
+
+  return (
+    <section
+      className="section-container"
+      aria-labelledby="titulo-mis-planes-alumno"
+      data-testid="alumno-mis-planes-section"
+    >
+      <div className="section-header">
+        <div className="badge-system">Panel del Alumno • {cuentaAlumno.nombre}</div>
+        <h1 id="titulo-mis-planes-alumno">Mis Planes de Entrenamiento</h1>
+        <p className="subtitle">
+          Consultá tu plan publicado, iniciá un entrenamiento sobre un día de tu plan vigente y
+          registrá tus series, percepción y semáforo.
+        </p>
+      </div>
+
+      {errorPlanes && (
+        <div className="alert alert-error" role="alert" data-testid="alumno-planes-error">
+          {errorPlanes}
+        </div>
+      )}
+
+      {/* Banner de sesión en curso para retomarla directamente (MCA-06.4, MR-11) */}
+      {sesionEnCurso && (
+        <div
+          className="card confirm-banner"
+          style={{ marginBottom: '1.5rem', border: '2px solid #2563eb', background: '#eff6ff' }}
+          data-testid="sesion-en-curso-banner"
+        >
+          <div>
+            <strong>Tenés una sesión de entrenamiento en curso: {sesionEnCurso.nombreDia}</strong>
+            <p className="card-helper">
+              Plan: {sesionEnCurso.nombrePlan} (v{sesionEnCurso.versionPlan}) • Iniciada:{' '}
+              {new Date(sesionEnCurso.iniciadaEn).toLocaleString('es-AR')}
+            </p>
+          </div>
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setSesionActivaVista({ sesion: sesionEnCurso, retomada: true })}
+              data-testid="retomar-entrenamiento-banner-btn"
+            >
+              Retomar entrenamiento en curso
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Listado de planes publicados del alumno */}
+      <div className="card list-card" style={{ marginBottom: '1.5rem' }}>
+        <div className="list-header">
+          <h2>Planes publicados ({planes.length})</h2>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={cargarMisPlanes}
+            disabled={cargandoPlanes}
+            data-testid="refresh-mis-planes-alumno"
+          >
+            Actualizar
+          </button>
+        </div>
+
+        {cargandoPlanes && planes.length === 0 ? (
+          <p className="empty-state" data-testid="alumno-planes-loading">
+            Cargando tus planes...
+          </p>
+        ) : planes.length === 0 ? (
+          <div className="empty-state" data-testid="alumno-planes-empty">
+            <p>Todavía no tenés planes de entrenamiento publicados.</p>
+            <p className="card-helper">
+              Cuando tu profesor responsable publique un plan para vos, aparecerá aquí.
+            </p>
+          </div>
+        ) : (
+          <ul className="profesor-list" data-testid="alumno-planes-list">
+            {planes.map((plan) => (
+              <li
+                key={plan.id}
+                className="profesor-item"
+                data-testid={`alumno-plan-item-${plan.id}`}
+              >
+                <div className="profesor-info">
+                  <div className="profesor-title-row">
+                    <span className="profesor-name">{plan.nombre}</span>
+                    <span
+                      className={`status-pill ${clasePillVigencia(plan.condicionVigencia)}`}
+                      data-testid={`alumno-plan-vigencia-${plan.id}`}
+                    >
+                      {formatearVigencia(plan.condicionVigencia)}
+                    </span>
+                  </div>
+                  <span className="profesor-email">
+                    Vigencia: {plan.fechaInicio} al {plan.fechaFin} ({plan.semanas} semana(s)) •{' '}
+                    {plan.cantidadDias} día(s) • Profesor autor: {plan.autorNombre}
+                  </span>
+                </div>
+                <div className="profesor-actions">
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${planDetalle?.id === plan.id ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => abrirPlanPublicado(plan.id)}
+                    data-testid={`alumno-ver-plan-${plan.id}`}
+                  >
+                    {planDetalle?.id === plan.id ? 'Plan abierto' : 'Ver plan completo'}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Detalle del plan seleccionado */}
+      {cargandoDetalle && (
+        <p className="empty-state">Cargando detalle del plan de entrenamiento...</p>
+      )}
+
+      {planDetalle && !cargandoDetalle && (
+        <div
+          className="card form-stack"
+          style={{ marginBottom: '1.5rem' }}
+          data-testid="alumno-plan-detalle"
+        >
+          <div className="list-header">
+            <div>
+              <div className="badge-system">
+                Plan Publicado • Profesor autor: {planDetalle.autorNombre}
+              </div>
+              <h2 data-testid="alumno-plan-detalle-nombre">{planDetalle.nombre}</h2>
+              <p className="card-helper">
+                Período de vigencia: <strong>{planDetalle.fechaInicio}</strong> al{' '}
+                <strong>{planDetalle.fechaFin}</strong> ({planDetalle.semanas} semana(s)).
+              </p>
+            </div>
+            <span
+              className={`status-pill ${clasePillVigencia(planDetalle.condicionVigencia)}`}
+              data-testid="alumno-plan-detalle-condicion"
+            >
+              {formatearVigencia(planDetalle.condicionVigencia)}
+            </span>
+          </div>
+
+          <div className="account-summary">
+            <div className="summary-row">
+              <span className="summary-label">Objetivo de entrenamiento:</span>
+              <span className="summary-value" data-testid="alumno-plan-detalle-objetivo">
+                {planDetalle.objetivoEntrenamiento}
+              </span>
+            </div>
+            {planDetalle.preparacionFisica && (
+              <div className="summary-row">
+                <span className="summary-label">Preparación física / entrada en calor:</span>
+                <span className="summary-value" data-testid="alumno-plan-detalle-preparacion">
+                  {planDetalle.preparacionFisica}
+                </span>
+              </div>
+            )}
+            <div className="summary-row">
+              <span className="summary-label">Modalidad:</span>
+              <span className="summary-value">
+                {esCircuito ? 'Circuito por bloques semanal' : 'Prescripción individual'}
+              </span>
+            </div>
+          </div>
+
+          {/* Selector de semana cuando el plan es de modalidad CIRCUITO_SEMANAL */}
+          {esCircuito && (
+            <div
+              className="card"
+              style={{
+                background: '#f8fafc',
+                padding: '1rem',
+                border: '1px solid #cbd5e1',
+              }}
+              data-testid="semana-selector-container"
+            >
+              <div className="list-header" style={{ marginBottom: '0.5rem' }}>
+                <div>
+                  <strong style={{ fontSize: '0.95rem' }}>
+                    Semana de prescripción a previsualizar: Semana {semanaSeleccionada} de{' '}
+                    {planDetalle.semanas}
+                  </strong>
+                  <p className="card-helper" style={{ margin: 0 }}>
+                    Las vueltas, repeticiones/tiempo y RIR objetivo se adaptan según la semana
+                    seleccionada.
+                  </p>
+                </div>
+              </div>
+              <div className="form-actions" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                {Array.from({ length: planDetalle.semanas ?? 4 }, (_, i) => i + 1).map(
+                  (sem: number) => (
+                    <button
+                      key={sem}
+                      type="button"
+                      className={`btn btn-sm ${semanaSeleccionada === sem ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => cambiarSemanaSeleccionada(planDetalle.id, sem)}
+                      data-testid={`btn-semana-${sem}`}
+                    >
+                      Semana {sem} {semanaSeleccionada === sem ? '✓' : ''}
+                    </button>
+                  ),
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Si no hay un día ampliado seleccionado, se muestra la vista completa del plan con sus días */}
+          {!diaAmpliadoActual ? (
+            <div className="form-stack" data-testid="alumno-vista-completa-plan">
+              <div className="list-header">
+                <h3>Estructura completa del plan ({planDetalle.dias.length} día(s))</h3>
+                <span className="card-helper">
+                  Seleccioná un día para abrir su vista ampliada y consultar cada ejercicio.
+                </span>
+              </div>
+
+              <div className="form-stack">
+                {planDetalle.dias.map((dia) => {
+                  const bloquesPresentes = (['E1', 'E2', 'E3'] as BloqueEstructura[]).filter((b) =>
+                    dia.ocurrencias.some((oc) => (oc.bloque ?? 'E1') === b),
+                  );
+
+                  return (
+                    <div key={dia.id} className="card" data-testid={`alumno-card-dia-${dia.orden}`}>
+                      <div className="list-header">
+                        <div>
+                          <h4>{dia.etiqueta}</h4>
+                          <p className="card-helper">
+                            {dia.ocurrencias.length} ejercicio(s) prescrito(s) en este día.
+                          </p>
+                        </div>
+                        <div className="form-actions">
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => abrirDiaAmpliado(dia)}
+                            data-testid={`abrir-dia-ampliado-${dia.orden}`}
+                          >
+                            Abrir {dia.etiqueta}
+                          </button>
+                          {planEsVigente && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() =>
+                                manejarIniciarEntrenamiento(
+                                  planDetalle.id,
+                                  dia.id,
+                                  esCircuito ? semanaSeleccionada : undefined,
+                                )
+                              }
+                              disabled={iniciandoDiaId === dia.id}
+                              data-testid={`iniciar-entrenamiento-dia-${dia.orden}`}
+                            >
+                              {iniciandoDiaId === dia.id
+                                ? 'Iniciando...'
+                                : esCircuito
+                                  ? `Iniciar entrenamiento (Día ${dia.orden} · Sem ${semanaSeleccionada})`
+                                  : 'Iniciar entrenamiento'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {esCircuito ? (
+                        <div
+                          className="form-stack"
+                          style={{ marginTop: '0.75rem', gap: '0.75rem' }}
+                        >
+                          {bloquesPresentes.map((bloque, bIdx) => {
+                            const ocsBloque = dia.ocurrencias.filter(
+                              (oc) => (oc.bloque ?? 'E1') === bloque,
+                            );
+                            const cfg = planDetalle.configuracionEstructuras?.find(
+                              (c) => c.estructura === bloque,
+                            );
+                            const presc = cfg?.semanas?.find(
+                              (p) => p.semana === semanaSeleccionada,
+                            );
+                            const esUltimoBloque = bIdx === bloquesPresentes.length - 1;
+
+                            return (
+                              <div
+                                key={bloque}
+                                className="card"
+                                style={{
+                                  background: '#f8fafc',
+                                  padding: '0.75rem',
+                                  border: '1px solid #e2e8f0',
+                                }}
+                              >
+                                <div className="list-header" style={{ marginBottom: '0.5rem' }}>
+                                  <div>
+                                    <strong>
+                                      Estructura {bloque} ({ocsBloque.length} ejercicio(s))
+                                    </strong>
+                                    <p className="card-helper" style={{ margin: 0 }}>
+                                      Micropausa entre vueltas:{' '}
+                                      {cfg ? `${cfg.micropausaSegundos} seg` : '0 seg'}
+                                      {!esUltimoBloque && cfg
+                                        ? ` • Macropausa: ${cfg.macropausaSegundos} seg`
+                                        : ' • (Último bloque del día)'}
+                                    </p>
+                                  </div>
+                                  {presc && (
+                                    <span className="status-pill pill-info">
+                                      Semana {semanaSeleccionada}: {presc.vueltas} vueltas
+                                      {presc.repeticiones !== null
+                                        ? ` × ${presc.repeticiones} reps`
+                                        : ''}
+                                      {presc.segundos !== null ? ` × ${presc.segundos} seg` : ''}
+                                      {presc.rirObjetivo !== null
+                                        ? ` • RIR obj: ${presc.rirObjetivo}`
+                                        : ''}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <ul className="profesor-list">
+                                  {ocsBloque.map((oc) => (
+                                    <li key={oc.id} className="profesor-item">
+                                      <div className="profesor-info">
+                                        <span className="profesor-name">
+                                          #{oc.orden} • {oc.nombreEjercicio}
+                                        </span>
+                                        <span className="profesor-email">
+                                          {oc.grupoMuscular} •{' '}
+                                          {presc
+                                            ? `${presc.vueltas} vueltas (series) × ${presc.repeticiones !== null ? `${presc.repeticiones} reps` : `${presc.segundos} seg`}`
+                                            : `${oc.cantidadSeries} series`}{' '}
+                                          {oc.admiteCarga && oc.cargaKg !== null
+                                            ? ` • Carga objetivo: ${oc.cargaKg} kg (${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)})`
+                                            : oc.admiteCarga
+                                              ? ` • ${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)} (sin carga fijada)`
+                                              : ' • Sin carga externa'}
+                                        </span>
+                                      </div>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <ul className="profesor-list" style={{ marginTop: '0.75rem' }}>
+                          {dia.ocurrencias.map((oc) => (
+                            <li key={oc.id} className="profesor-item">
+                              <div className="profesor-info">
+                                <span className="profesor-name">
+                                  #{oc.orden} • {oc.nombreEjercicio}
+                                </span>
+                                <span className="profesor-email">
+                                  {oc.grupoMuscular} • {oc.cantidadSeries} series ×{' '}
+                                  {oc.modalidad === 'REPETICIONES'
+                                    ? `${oc.repeticionesPrescritas} reps`
+                                    : `${oc.segundosPrescritos} seg`}{' '}
+                                  • Descanso: {oc.descansoSegundos} seg
+                                  {oc.admiteCarga && oc.cargaKg !== null
+                                    ? ` • ${oc.cargaKg} kg (${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)})`
+                                    : ''}
+                                </span>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            /* Vista ampliada de un día individual (MCA-06.2, MCA-06.3 y MCA-06.4) */
+            <div
+              className="form-stack"
+              data-testid={`alumno-vista-dia-ampliado-${diaAmpliadoActual.orden}`}
+            >
+              <div className="list-header">
+                <div>
+                  <div className="badge-system">Vista ampliada del día</div>
+                  <h3>
+                    {diaAmpliadoActual.etiqueta} ({diaAmpliadoActual.ocurrencias.length}{' '}
+                    ejercicio(s))
+                  </h3>
+                </div>
+                <div className="form-actions">
+                  {planEsVigente && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() =>
+                        manejarIniciarEntrenamiento(
+                          planDetalle.id,
+                          diaAmpliadoActual.id,
+                          esCircuito ? semanaSeleccionada : undefined,
+                        )
+                      }
+                      disabled={iniciandoDiaId === diaAmpliadoActual.id}
+                      data-testid={`iniciar-entrenamiento-dia-ampliado-${diaAmpliadoActual.orden}`}
+                    >
+                      {iniciandoDiaId === diaAmpliadoActual.id
+                        ? 'Iniciando...'
+                        : esCircuito
+                          ? `Iniciar entrenamiento (Día ${diaAmpliadoActual.orden} · Sem ${semanaSeleccionada})`
+                          : 'Iniciar entrenamiento'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={volverVistaCompletaPlan}
+                    data-testid="volver-plan-completo-button"
+                  >
+                    ← Volver al plan completo
+                  </button>
+                </div>
+              </div>
+
+              {esCircuito ? (
+                <div className="form-stack" style={{ gap: '1rem' }}>
+                  {(['E1', 'E2', 'E3'] as BloqueEstructura[])
+                    .filter((b) =>
+                      diaAmpliadoActual.ocurrencias.some((oc) => (oc.bloque ?? 'E1') === b),
+                    )
+                    .map((bloque, bIdx, arrBloques) => {
+                      const ocsBloque = diaAmpliadoActual.ocurrencias.filter(
+                        (oc) => (oc.bloque ?? 'E1') === bloque,
+                      );
+                      const cfg = planDetalle.configuracionEstructuras?.find(
+                        (c) => c.estructura === bloque,
+                      );
+                      const presc = cfg?.semanas?.find((p) => p.semana === semanaSeleccionada);
+                      const esUltimoBloque = bIdx === arrBloques.length - 1;
+
+                      return (
+                        <div
+                          key={bloque}
+                          className="card form-stack"
+                          style={{
+                            background: '#f8fafc',
+                            padding: '1rem',
+                            border: '1px solid #cbd5e1',
+                          }}
+                        >
+                          <div className="list-header">
+                            <div>
+                              <h4>
+                                Estructura {bloque} ({ocsBloque.length} ejercicio(s))
+                              </h4>
+                              <p className="card-helper" style={{ margin: 0 }}>
+                                Micropausa: {cfg ? `${cfg.micropausaSegundos} seg` : '0 seg'} entre
+                                vueltas
+                                {!esUltimoBloque && cfg
+                                  ? ` • Macropausa: ${cfg.macropausaSegundos} seg al finalizar el bloque`
+                                  : ' • Bloque final del día'}
+                              </p>
+                            </div>
+                            {presc && (
+                              <span className="status-pill pill-info">
+                                Semana {semanaSeleccionada}: {presc.vueltas} vueltas
+                                {presc.repeticiones !== null ? ` × ${presc.repeticiones} reps` : ''}
+                                {presc.segundos !== null ? ` × ${presc.segundos} seg` : ''}
+                                {presc.rirObjetivo !== null
+                                  ? ` • RIR obj: ${presc.rirObjetivo}`
+                                  : ''}
+                              </span>
+                            )}
+                          </div>
+
+                          <ul className="profesor-list">
+                            {ocsBloque.map((oc) => {
+                              const detalleAbierto = ocurrenciaDetalleAbiertaId === oc.id;
+                              const reproduciendoVideo = ocurrenciaVideoReproduciendoId === oc.id;
+
+                              return (
+                                <li
+                                  key={oc.id}
+                                  className="profesor-item"
+                                  style={{
+                                    flexDirection: 'column',
+                                    alignItems: 'stretch',
+                                    gap: '0.75rem',
+                                  }}
+                                  data-testid={`alumno-ocurrencia-dia-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                >
+                                  <div className="list-header">
+                                    <div>
+                                      <div className="profesor-title-row">
+                                        <span className="profesor-name">
+                                          #{oc.orden} • {oc.nombreEjercicio}
+                                        </span>
+                                        <span className="status-pill pill-info">
+                                          {oc.grupoMuscular}
+                                        </span>
+                                        <span className="status-pill pill-secondary">
+                                          Bloque {bloque}
+                                        </span>
+                                      </div>
+                                      <p className="card-helper" style={{ marginTop: '0.25rem' }}>
+                                        <strong>Prescripción (Semana {semanaSeleccionada}):</strong>{' '}
+                                        {presc
+                                          ? `${presc.vueltas} vueltas × ${
+                                              oc.modalidad === 'REPETICIONES'
+                                                ? `${presc.repeticiones} reps`
+                                                : `${presc.segundos} seg`
+                                            }`
+                                          : `${oc.cantidadSeries} series`}{' '}
+                                        {presc &&
+                                        presc.rirObjetivo !== null &&
+                                        oc.modalidad === 'REPETICIONES'
+                                          ? ` • RIR objetivo: ${presc.rirObjetivo}`
+                                          : ''}
+                                        {oc.admiteCarga
+                                          ? oc.cargaKg !== null
+                                            ? ` • Carga objetivo: ${oc.cargaKg} kg (${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)})`
+                                            : ` • ${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)} (sin carga objetivo fijada)`
+                                          : ' • Sin carga externa'}
+                                      </p>
+                                    </div>
+
+                                    <div className="form-actions">
+                                      <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm"
+                                        onClick={() => alternarDetalleOcurrencia(oc)}
+                                        data-testid={`alumno-abrir-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                      >
+                                        {detalleAbierto
+                                          ? 'Ocultar detalle'
+                                          : 'Consultar ejercicio y video'}
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {detalleAbierto && (
+                                    <div
+                                      className="card form-stack"
+                                      style={{ background: '#ffffff', border: '1px solid #e2e8f0' }}
+                                      data-testid={`alumno-detalle-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                    >
+                                      <div className="account-summary">
+                                        <div className="summary-row">
+                                          <span className="summary-label">
+                                            Estructura / Bloque:
+                                          </span>
+                                          <span className="summary-value">Bloque {bloque}</span>
+                                        </div>
+                                        <div className="summary-row">
+                                          <span className="summary-label">Modalidad:</span>
+                                          <span className="summary-value">{oc.modalidad}</span>
+                                        </div>
+                                        <div className="summary-row">
+                                          <span className="summary-label">
+                                            Convención de carga:
+                                          </span>
+                                          <span className="summary-value">
+                                            {formatearConvencionCarga(
+                                              oc.admiteCarga,
+                                              oc.convencionCarga,
+                                            )}
+                                          </span>
+                                        </div>
+                                        <div className="summary-row">
+                                          <span className="summary-label">
+                                            Indicaciones del ejercicio:
+                                          </span>
+                                          <span
+                                            className="summary-value"
+                                            data-testid={`alumno-indicaciones-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                          >
+                                            {oc.indicaciones ||
+                                              'Sin indicaciones adicionales registradas.'}
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      {oc.videoUrlEmbed ? (
+                                        <div>
+                                          <div className="form-actions">
+                                            <button
+                                              type="button"
+                                              className="btn btn-primary btn-sm"
+                                              onClick={() =>
+                                                setOcurrenciaVideoReproduciendoId(
+                                                  reproduciendoVideo ? null : oc.id,
+                                                )
+                                              }
+                                              data-testid={`alumno-reproducir-video-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                            >
+                                              {reproduciendoVideo
+                                                ? 'Cerrar reproductor de video'
+                                                : 'Reproducir video demostrativo'}
+                                            </button>
+                                            {oc.videoUrlExterna && (
+                                              <a
+                                                href={oc.videoUrlExterna}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="btn btn-outline btn-sm"
+                                                data-testid={`alumno-link-externo-video-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                              >
+                                                Abrir en YouTube ↗
+                                              </a>
+                                            )}
+                                          </div>
+
+                                          {reproduciendoVideo && (
+                                            <div
+                                              style={{ marginTop: '0.75rem' }}
+                                              data-testid={`alumno-iframe-video-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                            >
+                                              <iframe
+                                                title={`Video demostrativo de ${oc.nombreEjercicio}`}
+                                                src={oc.videoUrlEmbed}
+                                                width="100%"
+                                                height="315"
+                                                style={{ border: 0, borderRadius: '8px' }}
+                                                allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                                                allowFullScreen
+                                              />
+                                            </div>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <p className="card-helper">
+                                          Este ejercicio no tiene video demostrativo asociado.
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                </div>
+              ) : (
+                <ul className="profesor-list">
+                  {diaAmpliadoActual.ocurrencias.map((oc) => {
+                    const detalleAbierto = ocurrenciaDetalleAbiertaId === oc.id;
+                    const reproduciendoVideo = ocurrenciaVideoReproduciendoId === oc.id;
+
+                    return (
+                      <li
+                        key={oc.id}
+                        className="profesor-item"
+                        style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.75rem' }}
+                        data-testid={`alumno-ocurrencia-dia-${diaAmpliadoActual.orden}-${oc.orden}`}
+                      >
+                        <div className="list-header">
+                          <div>
+                            <div className="profesor-title-row">
+                              <span className="profesor-name">
+                                #{oc.orden} • {oc.nombreEjercicio}
+                              </span>
+                              <span className="status-pill pill-info">{oc.grupoMuscular}</span>
+                            </div>
+                            <p className="card-helper" style={{ marginTop: '0.25rem' }}>
+                              <strong>Prescripción:</strong> {oc.cantidadSeries} series ×{' '}
+                              {oc.modalidad === 'REPETICIONES'
+                                ? `${oc.repeticionesPrescritas} repeticiones`
+                                : `${oc.segundosPrescritos} segundos`}{' '}
+                              • Descanso: {oc.descansoSegundos} seg
+                              {oc.admiteCarga
+                                ? oc.cargaKg !== null
+                                  ? ` • Carga objetivo: ${oc.cargaKg} kg (${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)})`
+                                  : ` • ${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)} (sin carga objetivo fijada)`
+                                : ' • Sin carga externa'}
+                            </p>
+                          </div>
+
+                          <div className="form-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => alternarDetalleOcurrencia(oc)}
+                              data-testid={`alumno-abrir-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
+                            >
+                              {detalleAbierto ? 'Ocultar detalle' : 'Consultar ejercicio y video'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {detalleAbierto && (
+                          <div
+                            className="card form-stack"
+                            style={{ background: '#f8fafc' }}
+                            data-testid={`alumno-detalle-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
+                          >
+                            <div className="account-summary">
+                              <div className="summary-row">
+                                <span className="summary-label">Modalidad:</span>
+                                <span className="summary-value">{oc.modalidad}</span>
+                              </div>
+                              <div className="summary-row">
+                                <span className="summary-label">Convención de carga:</span>
+                                <span className="summary-value">
+                                  {formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)}
+                                </span>
+                              </div>
+                              <div className="summary-row">
+                                <span className="summary-label">Indicaciones del ejercicio:</span>
+                                <span
+                                  className="summary-value"
+                                  data-testid={`alumno-indicaciones-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                >
+                                  {oc.indicaciones || 'Sin indicaciones adicionales registradas.'}
+                                </span>
+                              </div>
+                            </div>
+
+                            {oc.videoUrlEmbed ? (
+                              <div>
+                                <div className="form-actions">
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    onClick={() =>
+                                      setOcurrenciaVideoReproduciendoId(
+                                        reproduciendoVideo ? null : oc.id,
+                                      )
+                                    }
+                                    data-testid={`alumno-reproducir-video-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                  >
+                                    {reproduciendoVideo
+                                      ? 'Cerrar reproductor de video'
+                                      : 'Reproducir video demostrativo'}
+                                  </button>
+                                  {oc.videoUrlExterna && (
+                                    <a
+                                      href={oc.videoUrlExterna}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="btn btn-outline btn-sm"
+                                      data-testid={`alumno-link-externo-video-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                    >
+                                      Abrir en YouTube ↗
+                                    </a>
+                                  )}
+                                </div>
+
+                                {reproduciendoVideo && (
+                                  <div
+                                    style={{ marginTop: '0.75rem' }}
+                                    data-testid={`alumno-iframe-video-${diaAmpliadoActual.orden}-${oc.orden}`}
+                                  >
+                                    <iframe
+                                      title={`Video demostrativo de ${oc.nombreEjercicio}`}
+                                      src={oc.videoUrlEmbed}
+                                      width="100%"
+                                      height="315"
+                                      style={{ border: 0, borderRadius: '8px' }}
+                                      allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                                      allowFullScreen
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="card-helper">
+                                Este ejercicio no tiene video demostrativo asociado.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Historial paginado de sesiones registradas del alumno (MCA-09.1) */}
+      <div className="card list-card" data-testid="alumno-historial-sesiones-card">
+        <div className="list-header">
+          <h2>
+            Mis sesiones de entrenamiento ({historialSesiones ? historialSesiones.totalItems : 0})
+          </h2>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => cargarMisSesiones(paginaSesiones)}
+            disabled={cargandoSesiones}
+            data-testid="refresh-mis-sesiones-alumno"
+          >
+            Actualizar sesiones
+          </button>
+        </div>
+
+        {!historialSesiones || historialSesiones.items.length === 0 ? (
+          <p className="empty-state" data-testid="alumno-sesiones-empty">
+            Todavía no tenés sesiones de entrenamiento registradas.
+          </p>
+        ) : (
+          <>
+            <ul className="profesor-list" data-testid="alumno-sesiones-list">
+              {historialSesiones.items.map((s: VistaResumenSesionDto) => (
+                <li key={s.id} className="profesor-item" data-testid={`alumno-sesion-item-${s.id}`}>
+                  <div className="profesor-info">
+                    <div className="profesor-title-row">
+                      <span className="profesor-name">
+                        {s.nombreDia} • {s.nombrePlan} (v{s.versionPlan})
+                      </span>
+                      <span
+                        className={`status-pill ${
+                          s.estado === 'FINALIZADA'
+                            ? 'pill-active'
+                            : s.estado === 'EN_CURSO'
+                              ? 'pill-info'
+                              : 'pill-inactive'
+                        }`}
+                      >
+                        {formatearEstadoSesion(s.estado)}
+                      </span>
+                    </div>
+                    <span className="profesor-email">
+                      Iniciada: {new Date(s.iniciadaEn).toLocaleString('es-AR')}
+                      {s.cerradaEn
+                        ? ` • Cerrada: ${new Date(s.cerradaEn).toLocaleString('es-AR')}`
+                        : ''}{' '}
+                      • {s.cantidadEjercicios} ejercicio(s)
+                      {s.estado === 'FINALIZADA'
+                        ? ` • Semáforo: 🟢 ${s.resumenSemaforo.verdes} / 🟡 ${s.resumenSemaforo.amarillos} / 🔴 ${s.resumenSemaforo.rojos}`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="profesor-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => manejarAbrirSesionHistorial(s.id)}
+                      data-testid={`alumno-ver-sesion-${s.id}`}
+                    >
+                      {s.estado === 'EN_CURSO' ? 'Retomar sesión' : 'Ver semáforo y detalle'}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {historialSesiones.totalPaginas > 1 && (
+              <div
+                className="list-header"
+                style={{ marginTop: '1rem' }}
+                data-testid="alumno-sesiones-paginacion"
+              >
+                <span className="card-helper">
+                  Página {historialSesiones.pagina} de {historialSesiones.totalPaginas}
+                </span>
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={historialSesiones.pagina <= 1 || cargandoSesiones}
+                    onClick={() => cargarMisSesiones(historialSesiones.pagina - 1)}
+                    data-testid="alumno-sesiones-pagina-anterior"
+                  >
+                    ← Anterior
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={
+                      historialSesiones.pagina >= historialSesiones.totalPaginas || cargandoSesiones
+                    }
+                    onClick={() => cargarMisSesiones(historialSesiones.pagina + 1)}
+                    data-testid="alumno-sesiones-pagina-siguiente"
+                  >
+                    Siguiente →
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+};

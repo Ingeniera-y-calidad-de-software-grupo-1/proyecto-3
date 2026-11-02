@@ -1,0 +1,2 @@
+# Carpeta reservada para migraciones de TypeORM
+# En esta iteración no se crean tablas de negocio ni migraciones vacías.

@@ -1,0 +1,31 @@
+{
+  "name": "proyecto-3-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sistema para gimnasio desarrollado con DDD - Ingeniería y Calidad de Software",
+  "packageManager": "pnpm@12.4.2",
+  "scripts": {
+    "dev": "concurrently -k -p \"[{name}]\" -n \"backend,frontend\" -c \"cyan,magenta\" \"pnpm --filter backend run start:dev\" \"pnpm --filter frontend run dev\"",
+    "dev:backend": "pnpm --filter backend run start:dev",
+    "dev:frontend": "pnpm --filter frontend run dev",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm -r run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md}\"",
+    "test": "pnpm -r run test",
+    "test:e2e": "pnpm --filter backend run test:e2e",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f mysql",
+    "migration:run": "pnpm --filter backend run migration:run",
+    "migration:revert": "pnpm --filter backend run migration:revert",
+    "migration:generate": "pnpm --filter backend run migration:generate",
+    "migration:show": "pnpm --filter backend run migration:show",
+    "admin:init": "pnpm --filter backend run admin:init"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.5.3"
+  }
+}

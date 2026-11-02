@@ -1,0 +1,364 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
+import { ConvencionCarga } from '../../../domain/catalogo/convencion-carga.enum';
+import { ModalidadEjercicio } from '../../../domain/catalogo/modalidad-ejercicio.enum';
+import { ReferenciaVideo } from '../../../domain/catalogo/referencia-video.vo';
+import { BloqueEstructura } from '../../../domain/planes/bloque-estructura.enum';
+import { CargaKg } from '../../../domain/planes/carga-kg.vo';
+import { FichaEjercicio } from '../../../domain/planes/ficha-ejercicio.vo';
+import { ModalidadPlan } from '../../../domain/planes/modalidad-plan.enum';
+import { Prescripcion } from '../../../domain/planes/prescripcion.vo';
+import { EjercicioEnSesion } from '../../../domain/sesiones/ejercicio-en-sesion.entity';
+import { EstadoSerie } from '../../../domain/sesiones/estado-serie.enum';
+import { EstadoSesion } from '../../../domain/sesiones/estado-sesion.enum';
+import { Motivo } from '../../../domain/sesiones/motivo.vo';
+import { PercepcionEsfuerzo } from '../../../domain/sesiones/percepcion-esfuerzo.enum';
+import {
+  PaginaHistorialSesiones,
+  RepositorioSesionEntrenamiento,
+  VistaDetalleSesion,
+  construirVistaDetalleSesion,
+  construirVistaResumenSesion,
+} from '../../../domain/sesiones/repositorio-sesion-entrenamiento.interface';
+import { SerieRegistrada } from '../../../domain/sesiones/serie-registrada.entity';
+import { SesionEntrenamiento } from '../../../domain/sesiones/sesion-entrenamiento.entity';
+import { EjercicioEnSesionOrmEntity } from './ejercicio-en-sesion.orm-entity';
+import { SerieRegistradaOrmEntity } from './serie-registrada.orm-entity';
+import { SesionEntrenamientoOrmEntity } from './sesion-entrenamiento.orm-entity';
+
+@Injectable()
+export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEntrenamiento {
+  private readonly repoSesion: Repository<SesionEntrenamientoOrmEntity>;
+  private readonly repoEjercicioEnSesion: Repository<EjercicioEnSesionOrmEntity>;
+  private readonly repoSerie: Repository<SerieRegistradaOrmEntity>;
+
+  constructor(
+    @InjectRepository(SesionEntrenamientoOrmEntity)
+    repoSesionOpcional: Repository<SesionEntrenamientoOrmEntity>,
+    @InjectRepository(EjercicioEnSesionOrmEntity)
+    repoEjercicioOpcional: Repository<EjercicioEnSesionOrmEntity>,
+    @InjectRepository(SerieRegistradaOrmEntity)
+    repoSerieOpcional: Repository<SerieRegistradaOrmEntity>,
+    manager?: EntityManager,
+  ) {
+    this.repoSesion = manager
+      ? manager.getRepository(SesionEntrenamientoOrmEntity)
+      : repoSesionOpcional;
+    this.repoEjercicioEnSesion = manager
+      ? manager.getRepository(EjercicioEnSesionOrmEntity)
+      : repoEjercicioOpcional;
+    this.repoSerie = manager ? manager.getRepository(SerieRegistradaOrmEntity) : repoSerieOpcional;
+  }
+
+  public async guardar(sesion: SesionEntrenamiento): Promise<void> {
+    const entidadSesion = this.repoSesion.create({
+      id: sesion.id,
+      alumnoId: sesion.alumnoId,
+      planId: sesion.planId,
+      versionPlan: sesion.versionPlan,
+      nombrePlan: sesion.nombrePlan,
+      diaPlanId: sesion.diaPlanId,
+      ordenDia: sesion.ordenDia,
+      nombreDia: sesion.nombreDia,
+      modalidad: sesion.modalidad,
+      semanaSeleccionada: sesion.semanaSeleccionada,
+      estado: sesion.estado,
+      revision: sesion.revision,
+      motivoCancelacion: sesion.motivoCancelacion ? sesion.motivoCancelacion.valor : null,
+      iniciadaEn: sesion.iniciadaEn,
+      actualizadaEn: sesion.actualizadaEn,
+      cerradaEn: sesion.cerradaEn,
+    });
+
+    await this.repoSesion.save(entidadSesion);
+
+    const entidadesEjercicios: EjercicioEnSesionOrmEntity[] = [];
+    const entidadesSeries: SerieRegistradaOrmEntity[] = [];
+
+    for (const ej of sesion.ejercicios) {
+      const ficha = ej.fichaEjercicio;
+      const presc = ej.prescripcion;
+
+      entidadesEjercicios.push(
+        this.repoEjercicioEnSesion.create({
+          id: ej.id,
+          sesionId: sesion.id,
+          ocurrenciaPlanId: ej.ocurrenciaPlanId,
+          ejercicioId: ej.ejercicioId,
+          orden: ej.orden,
+          bloque: ej.bloque,
+          rirObjetivo: ej.rirObjetivo,
+          micropausaSegundos: ej.micropausaSegundos,
+          macropausaSegundos: ej.macropausaSegundos,
+          fichaNombre: ficha.nombre,
+          fichaGrupoMuscular: ficha.grupoMuscular,
+          fichaModalidad: ficha.modalidad,
+          fichaAdmiteCarga: ficha.admiteCarga,
+          fichaConvencionCarga: ficha.convencionCarga,
+          fichaIndicaciones: ficha.indicaciones,
+          fichaVideoId: ficha.video ? ficha.video.videoId : null,
+          cantidadSeries: presc.cantidadSeries,
+          repeticionesPrescritas: presc.repeticionesPrescritas,
+          segundosPrescritos: presc.segundosPrescritos,
+          descansoSegundos: presc.descansoSegundos,
+          cargaPrescritaKg: presc.cargaKg !== null ? presc.cargaKg.valor.toFixed(2) : null,
+          percepcion: ej.percepcion,
+        }),
+      );
+
+      for (const s of ej.series) {
+        entidadesSeries.push(
+          this.repoSerie.create({
+            ejercicioEnSesionId: ej.id,
+            ordinal: s.ordinal,
+            estado: s.estado,
+            cumplioObjetivo: s.cumplioObjetivo,
+            cargaUtilizadaKg: s.cargaUtilizada !== null ? s.cargaUtilizada.valor.toFixed(2) : null,
+            motivoOmision: s.motivoOmision ? s.motivoOmision.valor : null,
+          }),
+        );
+      }
+    }
+
+    if (entidadesEjercicios.length > 0) {
+      await this.repoEjercicioEnSesion.save(entidadesEjercicios);
+    }
+    if (entidadesSeries.length > 0) {
+      await this.repoSerie.save(entidadesSeries);
+    }
+  }
+
+  public async buscarPorId(sesionId: string): Promise<SesionEntrenamiento | null> {
+    const filaSesion = await this.repoSesion.findOne({ where: { id: sesionId } });
+    if (!filaSesion) {
+      return null;
+    }
+
+    const MapSesiones = await this.reconstruirSesionesDesdeFilas([filaSesion]);
+    return MapSesiones.get(sesionId) ?? null;
+  }
+
+  public async buscarEnCursoPorAlumno(alumnoId: string): Promise<SesionEntrenamiento | null> {
+    const filaSesion = await this.repoSesion.findOne({
+      where: {
+        alumnoId,
+        estado: EstadoSesion.EN_CURSO,
+      },
+    });
+    if (!filaSesion) {
+      return null;
+    }
+
+    const MapSesiones = await this.reconstruirSesionesDesdeFilas([filaSesion]);
+    return MapSesiones.get(filaSesion.id) ?? null;
+  }
+
+  public async obtenerDetallePorId(sesionId: string): Promise<VistaDetalleSesion | null> {
+    const sesion = await this.buscarPorId(sesionId);
+    if (!sesion) {
+      return null;
+    }
+    return construirVistaDetalleSesion(sesion);
+  }
+
+  public async listarPorAlumnoPaginado(params: {
+    alumnoId: string;
+    pagina: number;
+    tamanoPagina: number;
+  }): Promise<PaginaHistorialSesiones> {
+    const totalItems = await this.repoSesion.count({
+      where: { alumnoId: params.alumnoId },
+    });
+
+    const totalPaginas = totalItems === 0 ? 0 : Math.ceil(totalItems / params.tamanoPagina);
+
+    if (totalItems === 0) {
+      return {
+        items: [],
+        pagina: params.pagina,
+        tamanoPagina: params.tamanoPagina,
+        totalItems: 0,
+        totalPaginas: 0,
+      };
+    }
+
+    const filasSesiones = await this.repoSesion.find({
+      where: { alumnoId: params.alumnoId },
+      order: {
+        iniciadaEn: 'DESC',
+        id: 'DESC',
+      },
+      skip: (params.pagina - 1) * params.tamanoPagina,
+      take: params.tamanoPagina,
+    });
+
+    if (filasSesiones.length === 0) {
+      return {
+        items: [],
+        pagina: params.pagina,
+        tamanoPagina: params.tamanoPagina,
+        totalItems,
+        totalPaginas,
+      };
+    }
+
+    const sesionesPorId = await this.reconstruirSesionesDesdeFilas(filasSesiones);
+    const items = filasSesiones
+      .map((f) => sesionesPorId.get(f.id))
+      .filter((s): s is SesionEntrenamiento => s !== undefined)
+      .map((s) => construirVistaResumenSesion(s));
+
+    return {
+      items,
+      pagina: params.pagina,
+      tamanoPagina: params.tamanoPagina,
+      totalItems,
+      totalPaginas,
+    };
+  }
+
+  public async listarTodasFinalizadasPorAlumno(alumnoId: string): Promise<SesionEntrenamiento[]> {
+    const filasSesiones = await this.repoSesion.find({
+      where: { alumnoId, estado: EstadoSesion.FINALIZADA },
+      order: { iniciadaEn: 'ASC' },
+    });
+
+    const mapa = await this.reconstruirSesionesDesdeFilas(filasSesiones);
+    return filasSesiones
+      .map((f) => mapa.get(f.id))
+      .filter((s): s is SesionEntrenamiento => s !== undefined);
+  }
+
+  private async reconstruirSesionesDesdeFilas(
+    filasSesiones: SesionEntrenamientoOrmEntity[],
+  ): Promise<Map<string, SesionEntrenamiento>> {
+    const resultado = new Map<string, SesionEntrenamiento>();
+    if (filasSesiones.length === 0) {
+      return resultado;
+    }
+
+    const idsSesiones = filasSesiones.map((s) => s.id);
+    const filasEjercicios = await this.repoEjercicioEnSesion.find({
+      where: { sesionId: In(idsSesiones) },
+      order: { orden: 'ASC' },
+    });
+
+    const idsEjerciciosEnSesion = filasEjercicios.map((e) => e.id);
+    const filasSeries =
+      idsEjerciciosEnSesion.length > 0
+        ? await this.repoSerie.find({
+            where: { ejercicioEnSesionId: In(idsEjerciciosEnSesion) },
+            order: { ordinal: 'ASC' },
+          })
+        : [];
+
+    const seriesPorEjercicioId = new Map<string, SerieRegistradaOrmEntity[]>();
+    for (const filaSerie of filasSeries) {
+      const lista = seriesPorEjercicioId.get(filaSerie.ejercicioEnSesionId) ?? [];
+      lista.push(filaSerie);
+      seriesPorEjercicioId.set(filaSerie.ejercicioEnSesionId, lista);
+    }
+
+    const ejerciciosPorSesionId = new Map<string, EjercicioEnSesion[]>();
+    for (const filaEj of filasEjercicios) {
+      const admiteCarga = Boolean(filaEj.fichaAdmiteCarga);
+      const modalidad = filaEj.fichaModalidad as ModalidadEjercicio;
+      const convencion = filaEj.fichaConvencionCarga
+        ? (filaEj.fichaConvencionCarga as ConvencionCarga)
+        : null;
+
+      const ficha = FichaEjercicio.reconstruir({
+        nombre: filaEj.fichaNombre,
+        grupoMuscular: filaEj.fichaGrupoMuscular,
+        modalidad,
+        admiteCarga,
+        convencionCarga: convencion,
+        indicaciones: filaEj.fichaIndicaciones,
+        video: ReferenciaVideo.desdeIdPersistido(filaEj.fichaVideoId),
+      });
+
+      const prescripcion = Prescripcion.crear({
+        modalidad,
+        admiteCarga,
+        convencionCarga: convencion,
+        cantidadSeries: filaEj.cantidadSeries,
+        repeticionesPrescritas: filaEj.repeticionesPrescritas,
+        segundosPrescritos: filaEj.segundosPrescritos,
+        descansoSegundos: filaEj.descansoSegundos,
+        cargaKg:
+          filaEj.cargaPrescritaKg !== null ? CargaKg.crear(Number(filaEj.cargaPrescritaKg)) : null,
+      });
+
+      const filasSeriesEj = seriesPorEjercicioId.get(filaEj.id) ?? [];
+      const series = filasSeriesEj.map((fs) =>
+        SerieRegistrada.reconstruir(
+          {
+            ordinal: fs.ordinal,
+            estado: fs.estado as EstadoSerie,
+            cumplioObjetivo:
+              fs.cumplioObjetivo === null || fs.cumplioObjetivo === undefined
+                ? null
+                : Boolean(fs.cumplioObjetivo),
+            cargaUtilizada:
+              fs.cargaUtilizadaKg !== null ? CargaKg.crear(Number(fs.cargaUtilizadaKg)) : null,
+            motivoOmision: fs.motivoOmision ? Motivo.crear(fs.motivoOmision) : null,
+          },
+          admiteCarga,
+        ),
+      );
+
+      const ejercicioDominio = EjercicioEnSesion.reconstruir({
+        id: filaEj.id,
+        ocurrenciaPlanId: filaEj.ocurrenciaPlanId,
+        ejercicioId: filaEj.ejercicioId,
+        orden: filaEj.orden,
+        bloque: (filaEj.bloque as BloqueEstructura | null) ?? null,
+        rirObjetivo: filaEj.rirObjetivo ?? null,
+        micropausaSegundos: filaEj.micropausaSegundos ?? null,
+        macropausaSegundos: filaEj.macropausaSegundos ?? null,
+        fichaEjercicio: ficha,
+        prescripcion,
+        series,
+        percepcion: filaEj.percepcion ? (filaEj.percepcion as PercepcionEsfuerzo) : null,
+      });
+
+      const listaEj = ejerciciosPorSesionId.get(filaEj.sesionId) ?? [];
+      listaEj.push(ejercicioDominio);
+      ejerciciosPorSesionId.set(filaEj.sesionId, listaEj);
+    }
+
+    for (const filaSesion of filasSesiones) {
+      const ejerciciosSesion = ejerciciosPorSesionId.get(filaSesion.id) ?? [];
+      if (ejerciciosSesion.length === 0) {
+        continue;
+      }
+
+      const sesionDominio = SesionEntrenamiento.reconstruir({
+        id: filaSesion.id,
+        alumnoId: filaSesion.alumnoId,
+        planId: filaSesion.planId,
+        versionPlan: filaSesion.versionPlan,
+        nombrePlan: filaSesion.nombrePlan,
+        diaPlanId: filaSesion.diaPlanId,
+        ordenDia: filaSesion.ordenDia,
+        nombreDia: filaSesion.nombreDia,
+        modalidad: (filaSesion.modalidad as ModalidadPlan) ?? ModalidadPlan.INDIVIDUAL,
+        semanaSeleccionada: filaSesion.semanaSeleccionada ?? null,
+        estado: filaSesion.estado as EstadoSesion,
+        revision: filaSesion.revision,
+        ejercicios: ejerciciosSesion,
+        motivoCancelacion: filaSesion.motivoCancelacion
+          ? Motivo.crear(filaSesion.motivoCancelacion)
+          : null,
+        iniciadaEn: new Date(filaSesion.iniciadaEn),
+        actualizadaEn: new Date(filaSesion.actualizadaEn),
+        cerradaEn: filaSesion.cerradaEn ? new Date(filaSesion.cerradaEn) : null,
+      });
+
+      resultado.set(filaSesion.id, sesionDominio);
+    }
+
+    return resultado;
+  }
+}

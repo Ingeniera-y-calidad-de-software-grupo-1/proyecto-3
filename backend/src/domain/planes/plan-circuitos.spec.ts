@@ -1,0 +1,574 @@
+import { ConvencionCarga } from '../catalogo/convencion-carga.enum';
+import { Ejercicio } from '../catalogo/ejercicio.entity';
+import { ModalidadEjercicio } from '../catalogo/modalidad-ejercicio.enum';
+import { SesionEntrenamiento } from '../sesiones/sesion-entrenamiento.entity';
+import { BloqueEstructura } from './bloque-estructura.enum';
+import { ConfiguracionEstructura } from './configuracion-estructura.vo';
+import { EstadoPlan } from './estado-plan.enum';
+import { ModalidadPlan } from './modalidad-plan.enum';
+import { PlanEntrenamiento } from './plan-entrenamiento.entity';
+import { PrescripcionSemanaEstructura } from './prescripcion-semana-estructura.vo';
+
+describe('Ampliación Funcional: Circuitos (E1, E2, E3), Semanas y Sesiones', () => {
+  function crearEjercicio(
+    id: string,
+    nombre: string,
+    modalidad = ModalidadEjercicio.REPETICIONES,
+    admiteCarga = true,
+  ): Ejercicio {
+    return Ejercicio.crear({
+      id,
+      nombre,
+      grupoMuscular: 'Pecho',
+      modalidad,
+      admiteCarga,
+      convencionCarga: admiteCarga ? ConvencionCarga.TOTAL : undefined,
+    });
+  }
+
+  describe('ConfiguracionEstructura y PrescripcionSemanaEstructura', () => {
+    it('crea prescripción semanal válida para repeticiones con RIR', () => {
+      const sem = PrescripcionSemanaEstructura.crear({
+        semana: 1,
+        vueltas: 4,
+        repeticiones: 12,
+        rirObjetivo: 2,
+      });
+
+      expect(sem.semana).toBe(1);
+      expect(sem.vueltas).toBe(4);
+      expect(sem.repeticiones).toBe(12);
+      expect(sem.segundos).toBeNull();
+      expect(sem.rirObjetivo).toBe(2);
+    });
+
+    it('admite modalidades mixtas con repeticiones, segundos y RIR objetivo simultáneamente', () => {
+      const sem = PrescripcionSemanaEstructura.crear({
+        semana: 1,
+        vueltas: 3,
+        repeticiones: 10,
+        segundos: 45,
+        rirObjetivo: 2,
+      });
+      expect(sem.vueltas).toBe(3);
+      expect(sem.repeticiones).toBe(10);
+      expect(sem.segundos).toBe(45);
+      expect(sem.rirObjetivo).toBe(2);
+
+      // En estructura mixta (tiene repeticiones y tiempo), la validación de publicación acepta RIR
+      expect(() =>
+        sem.validarParaPublicar({
+          tieneRepeticiones: true,
+          tieneTiempo: true,
+          etiquetaContexto: 'Estructura E1',
+        }),
+      ).not.toThrow();
+
+      // Si la estructura solo tiene ejercicios por tiempo (sin repeticiones), se rechaza RIR al publicar
+      expect(() =>
+        sem.validarParaPublicar({
+          tieneRepeticiones: false,
+          tieneTiempo: true,
+          etiquetaContexto: 'Estructura E1',
+        }),
+      ).toThrow(/no admite RIR objetivo/i);
+    });
+
+    it('valida pausas no negativas y enteras en la estructura', () => {
+      expect(() =>
+        ConfiguracionEstructura.crear({
+          estructura: BloqueEstructura.E1,
+          micropausaSegundos: -10,
+          macropausaSegundos: 60,
+          semanas: [],
+        }),
+      ).toThrow(/micropausa/i);
+
+      expect(() =>
+        ConfiguracionEstructura.crear({
+          estructura: BloqueEstructura.E1,
+          micropausaSegundos: 30,
+          macropausaSegundos: -5,
+          semanas: [],
+        }),
+      ).toThrow(/macropausa/i);
+    });
+
+    it('ajusta la duración de semanas manteniendo prescripciones existentes o completando faltantes', () => {
+      const config = ConfiguracionEstructura.crear(
+        {
+          estructura: BloqueEstructura.E1,
+          micropausaSegundos: 30,
+          macropausaSegundos: 90,
+          semanas: [
+            { semana: 1, vueltas: 3, repeticiones: 10 },
+            { semana: 2, vueltas: 4, repeticiones: 12 },
+          ],
+        },
+        2,
+      );
+
+      const ampliada = ConfiguracionEstructura.crear(
+        {
+          estructura: config.estructura,
+          micropausaSegundos: config.micropausaSegundos,
+          macropausaSegundos: config.macropausaSegundos,
+          semanas: config.semanas.map((s) => ({
+            semana: s.semana,
+            vueltas: s.vueltas,
+            repeticiones: s.repeticiones,
+            segundos: s.segundos,
+            rirObjetivo: s.rirObjetivo,
+          })),
+        },
+        4,
+      );
+
+      expect(ampliada.semanas).toHaveLength(4);
+      expect(ampliada.obtenerSemana(1)?.vueltas).toBe(3);
+      expect(ampliada.obtenerSemana(2)?.vueltas).toBe(4);
+      expect(ampliada.obtenerSemana(3)?.vueltas).toBeNull();
+      expect(ampliada.obtenerSemana(4)?.vueltas).toBeNull();
+    });
+  });
+
+  describe('PlanEntrenamiento en modalidad CIRCUITO_SEMANAL', () => {
+    it('crea borrador en CIRCUITO_SEMANAL con ocurrencias asignadas a bloques E1 y E2', () => {
+      const plan = PlanEntrenamiento.crearBorrador({
+        id: 'plan-circuito-1',
+        alumnoId: 'alumno-1',
+        autorId: 'profesor-1',
+        modalidad: ModalidadPlan.CIRCUITO_SEMANAL,
+        nombre: 'Plan Circuito Fuerza',
+        semanas: 3,
+        configuracionEstructuras: [
+          {
+            estructura: BloqueEstructura.E1,
+            micropausaSegundos: 45,
+            macropausaSegundos: 120,
+            semanas: [
+              { semana: 1, vueltas: 3, repeticiones: 10, rirObjetivo: 2 },
+              { semana: 2, vueltas: 3, repeticiones: 10, rirObjetivo: 2 },
+              { semana: 3, vueltas: 4, repeticiones: 8, rirObjetivo: 1 },
+            ],
+          },
+        ],
+      });
+
+      expect(plan.modalidad).toBe(ModalidadPlan.CIRCUITO_SEMANAL);
+      expect(plan.configuracionEstructuras).toHaveLength(1);
+      expect(plan.obtenerConfiguracionEstructura(BloqueEstructura.E1)?.micropausaSegundos).toBe(45);
+    });
+
+    it('los nuevos planes nacen por defecto en CIRCUITO_SEMANAL si no se especifica modalidad', () => {
+      const plan = PlanEntrenamiento.crearBorrador({
+        id: 'plan-defecto',
+        alumnoId: 'alu-1',
+        autorId: 'profe-1',
+      });
+      expect(plan.modalidad).toBe(ModalidadPlan.CIRCUITO_SEMANAL);
+    });
+
+    it('impide publicar si una estructura utilizada en un día no tiene prescripción completa para todas las semanas', () => {
+      const ej1 = crearEjercicio('ej-1', 'Press banca');
+
+      const plan = PlanEntrenamiento.crearBorrador({
+        id: 'plan-circuito-2',
+        alumnoId: 'alumno-1',
+        autorId: 'profesor-1',
+        modalidad: ModalidadPlan.CIRCUITO_SEMANAL,
+        nombre: 'Plan Incompleto',
+        objetivoEntrenamiento: 'Fuerza',
+        fechaInicioPropuesta: '2026-11-02',
+        semanas: 2,
+        configuracionEstructuras: [
+          {
+            estructura: BloqueEstructura.E1,
+            micropausaSegundos: 30,
+            macropausaSegundos: 60,
+            semanas: [
+              { semana: 1, vueltas: 3, repeticiones: 10 },
+              // Semana 2 sin vueltas
+            ],
+          },
+        ],
+      });
+
+      plan.actualizarBorrador({
+        revisionEsperada: 1,
+        dias: [
+          {
+            id: 'dia-1',
+            ocurrencias: [
+              {
+                id: 'oc-1',
+                ejercicio: ej1,
+                bloque: BloqueEstructura.E1,
+                datosPrescripcion: { cargaKg: 50 },
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(() =>
+        plan.publicar({
+          fechaActualArgentina: '2026-11-02',
+          instantePublicacion: new Date('2026-11-02T10:00:00Z'),
+          ejerciciosPorId: new Map([[ej1.id, ej1]]),
+          planesPublicadosExistentes: [],
+        }),
+      ).toThrow(/obligatorio definir las vueltas de la Semana 2/i);
+    });
+
+    it('publica correctamente cuando todos los bloques utilizados tienen prescripciones completas', () => {
+      const ej1 = crearEjercicio('ej-1', 'Sentadilla');
+      const ej2 = crearEjercicio('ej-2', 'Flexiones', ModalidadEjercicio.REPETICIONES, false);
+
+      const plan = PlanEntrenamiento.crearBorrador({
+        id: 'plan-circuito-ok',
+        alumnoId: 'alumno-1',
+        autorId: 'profesor-1',
+        modalidad: ModalidadPlan.CIRCUITO_SEMANAL,
+        nombre: 'Plan Circuito Completo',
+        objetivoEntrenamiento: 'Acondicionamiento',
+        fechaInicioPropuesta: '2026-11-02',
+        semanas: 2,
+        configuracionEstructuras: [
+          {
+            estructura: BloqueEstructura.E1,
+            micropausaSegundos: 40,
+            macropausaSegundos: 90,
+            semanas: [
+              { semana: 1, vueltas: 3, repeticiones: 12, rirObjetivo: 2 },
+              { semana: 2, vueltas: 4, repeticiones: 10, rirObjetivo: 1 },
+            ],
+          },
+        ],
+      });
+
+      plan.actualizarBorrador({
+        revisionEsperada: 1,
+        dias: [
+          {
+            id: 'dia-1',
+            ocurrencias: [
+              {
+                id: 'oc-1',
+                ejercicio: ej1,
+                bloque: BloqueEstructura.E1,
+                datosPrescripcion: { cargaKg: 50 },
+              },
+              {
+                id: 'oc-2',
+                ejercicio: ej2,
+                bloque: BloqueEstructura.E1,
+                datosPrescripcion: {},
+              },
+            ],
+          },
+        ],
+      });
+
+      plan.publicar({
+        fechaActualArgentina: '2026-11-02',
+        instantePublicacion: new Date('2026-11-02T10:00:00Z'),
+        ejerciciosPorId: new Map([
+          [ej1.id, ej1],
+          [ej2.id, ej2],
+        ]),
+        planesPublicadosExistentes: [],
+      });
+      expect(plan.estado).toBe(EstadoPlan.PUBLICADO);
+      expect(plan.vigenciaPublicada?.semanas).toBe(2);
+    });
+
+    it('la configuración semanal de una estructura (E1) es compartida a nivel plan y aplica a todos los días que la utilizan', () => {
+      const ej1 = crearEjercicio('ej-1', 'Sentadilla');
+      const ej2 = crearEjercicio('ej-2', 'Press de banca');
+
+      const plan = PlanEntrenamiento.crearBorrador({
+        id: 'plan-compartido',
+        alumnoId: 'alumno-1',
+        autorId: 'profesor-1',
+        modalidad: ModalidadPlan.CIRCUITO_SEMANAL,
+        nombre: 'Plan Estructuras Compartidas',
+        objetivoEntrenamiento: 'Comprobación regla compartida',
+        fechaInicioPropuesta: '2026-11-02',
+        semanas: 2,
+        configuracionEstructuras: [
+          {
+            estructura: BloqueEstructura.E1,
+            micropausaSegundos: 30,
+            macropausaSegundos: 90,
+            semanas: [
+              { semana: 1, vueltas: 3, repeticiones: 10, rirObjetivo: 2 },
+              { semana: 2, vueltas: 4, repeticiones: 8, rirObjetivo: 1 },
+            ],
+          },
+        ],
+      });
+
+      // Día 1 y Día 2 utilizan ambos la estructura E1 con ejercicios y cargas distintas
+      plan.actualizarBorrador({
+        revisionEsperada: 1,
+        dias: [
+          {
+            id: 'dia-1',
+            ocurrencias: [
+              {
+                id: 'oc-1',
+                ejercicio: ej1,
+                bloque: BloqueEstructura.E1,
+                datosPrescripcion: { cargaKg: 50 },
+              },
+            ],
+          },
+          {
+            id: 'dia-2',
+            ocurrencias: [
+              {
+                id: 'oc-2',
+                ejercicio: ej2,
+                bloque: BloqueEstructura.E1,
+                datosPrescripcion: { cargaKg: 70 },
+              },
+            ],
+          },
+        ],
+      });
+
+      // Modificar la configuración de E1 a nivel de plan impacta a ambos días de forma unificada
+      plan.actualizarBorrador({
+        revisionEsperada: 2,
+        configuracionEstructuras: [
+          {
+            estructura: BloqueEstructura.E1,
+            micropausaSegundos: 35,
+            macropausaSegundos: 100,
+            semanas: [
+              { semana: 1, vueltas: 3, repeticiones: 12, rirObjetivo: 3 },
+              { semana: 2, vueltas: 5, repeticiones: 6, rirObjetivo: 1 },
+            ],
+          },
+        ],
+      });
+
+      plan.publicar({
+        fechaActualArgentina: '2026-11-02',
+        instantePublicacion: new Date('2026-11-02T10:00:00Z'),
+        ejerciciosPorId: new Map([
+          [ej1.id, ej1],
+          [ej2.id, ej2],
+        ]),
+        planesPublicadosExistentes: [],
+      });
+
+      // Iniciar sesión Día 1 en Semana 2: Sentadilla con 5 vueltas, 6 reps, carga 50
+      const sesionDia1 = SesionEntrenamiento.iniciarDesdeDiaPlan({
+        id: 'sesion-d1',
+        alumnoId: 'alumno-1',
+        plan,
+        diaPlanId: 'dia-1',
+        semana: 2,
+        fechaActualArgentina: '2026-11-02',
+        generarIdEjercicioEnSesion: () => `ej-s1-${Math.random()}`,
+      });
+      expect(sesionDia1.ejercicios[0].series).toHaveLength(5);
+      expect(sesionDia1.ejercicios[0].prescripcion.repeticionesPrescritas).toBe(6);
+      expect(sesionDia1.ejercicios[0].prescripcion.cargaKg?.valor).toBe(50);
+      expect(sesionDia1.ejercicios[0].micropausaSegundos).toBe(35);
+      expect(sesionDia1.ejercicios[0].macropausaSegundos).toBe(100);
+
+      // Iniciar sesión Día 2 en Semana 2: Press de banca con 5 vueltas, 6 reps, carga 70
+      const sesionDia2 = SesionEntrenamiento.iniciarDesdeDiaPlan({
+        id: 'sesion-d2',
+        alumnoId: 'alumno-1',
+        plan,
+        diaPlanId: 'dia-2',
+        semana: 2,
+        fechaActualArgentina: '2026-11-02',
+        generarIdEjercicioEnSesion: () => `ej-s2-${Math.random()}`,
+      });
+      expect(sesionDia2.ejercicios[0].series).toHaveLength(5);
+      expect(sesionDia2.ejercicios[0].prescripcion.repeticionesPrescritas).toBe(6);
+      expect(sesionDia2.ejercicios[0].prescripcion.cargaKg?.valor).toBe(70);
+      expect(sesionDia2.ejercicios[0].micropausaSegundos).toBe(35);
+      expect(sesionDia2.ejercicios[0].macropausaSegundos).toBe(100);
+    });
+  });
+
+  describe('Sesión de entrenamiento desde plan CIRCUITO_SEMANAL', () => {
+    it('inicia sesión organizando ejercicios por bloque y generando series = vueltas de la semana seleccionada', () => {
+      const ej1 = crearEjercicio('ej-1', 'Sentadilla');
+      const ej2 = crearEjercicio('ej-2', 'Plancha', ModalidadEjercicio.TIEMPO, false);
+
+      const plan = PlanEntrenamiento.crearBorrador({
+        id: 'plan-sesion-c',
+        alumnoId: 'alumno-1',
+        autorId: 'profesor-1',
+        modalidad: ModalidadPlan.CIRCUITO_SEMANAL,
+        nombre: 'Plan para Sesión',
+        objetivoEntrenamiento: 'Fuerza y Core',
+        fechaInicioPropuesta: '2026-11-02',
+        semanas: 2,
+        configuracionEstructuras: [
+          {
+            estructura: BloqueEstructura.E1,
+            micropausaSegundos: 30,
+            macropausaSegundos: 90,
+            semanas: [
+              { semana: 1, vueltas: 3, repeticiones: 10, rirObjetivo: 2 },
+              { semana: 2, vueltas: 4, repeticiones: 12, rirObjetivo: 1 },
+            ],
+          },
+          {
+            estructura: BloqueEstructura.E2,
+            micropausaSegundos: 20,
+            macropausaSegundos: 60,
+            semanas: [
+              { semana: 1, vueltas: 2, segundos: 30 },
+              { semana: 2, vueltas: 3, segundos: 45 },
+            ],
+          },
+        ],
+      });
+
+      plan.actualizarBorrador({
+        revisionEsperada: 1,
+        dias: [
+          {
+            id: 'dia-1',
+            ocurrencias: [
+              {
+                id: 'oc-1',
+                ejercicio: ej1,
+                bloque: BloqueEstructura.E1,
+                datosPrescripcion: { cargaKg: 60 },
+              },
+              {
+                id: 'oc-2',
+                ejercicio: ej2,
+                bloque: BloqueEstructura.E2,
+                datosPrescripcion: {},
+              },
+            ],
+          },
+        ],
+      });
+
+      plan.publicar({
+        fechaActualArgentina: '2026-11-02',
+        instantePublicacion: new Date('2026-11-02T10:00:00Z'),
+        ejerciciosPorId: new Map([
+          [ej1.id, ej1],
+          [ej2.id, ej2],
+        ]),
+        planesPublicadosExistentes: [],
+      });
+
+      // Intentar iniciar sin indicar semana debe fallar
+      expect(() =>
+        SesionEntrenamiento.iniciarDesdeDiaPlan({
+          id: 'sesion-1',
+          alumnoId: 'alumno-1',
+          plan,
+          diaPlanId: 'dia-1',
+          fechaActualArgentina: '2026-11-02',
+          generarIdEjercicioEnSesion: () => `ej-ses-${Math.random()}`,
+        }),
+      ).toThrow(/obligatorio seleccionar la semana/i);
+
+      // Iniciar con semana 2
+      const sesion = SesionEntrenamiento.iniciarDesdeDiaPlan({
+        id: 'sesion-1',
+        alumnoId: 'alumno-1',
+        plan,
+        diaPlanId: 'dia-1',
+        semana: 2,
+        fechaActualArgentina: '2026-11-02',
+        generarIdEjercicioEnSesion: () => `ej-ses-${Math.random()}`,
+      });
+
+      expect(sesion.modalidad).toBe(ModalidadPlan.CIRCUITO_SEMANAL);
+      expect(sesion.semanaSeleccionada).toBe(2);
+      expect(sesion.ejercicios).toHaveLength(2);
+
+      // E1: Sentadilla semana 2 -> 4 vueltas (series), 12 reps, RIR 1, micropausa 30, macropausa 90
+      const ejSes1 = sesion.ejercicios[0];
+      expect(ejSes1.bloque).toBe(BloqueEstructura.E1);
+      expect(ejSes1.series).toHaveLength(4);
+      expect(ejSes1.prescripcion.cantidadSeries).toBe(4);
+      expect(ejSes1.prescripcion.repeticionesPrescritas).toBe(12);
+      expect(ejSes1.prescripcion.cargaKg?.valor).toBe(60);
+      expect(ejSes1.rirObjetivo).toBe(1);
+      expect(ejSes1.micropausaSegundos).toBe(30);
+      expect(ejSes1.macropausaSegundos).toBe(90);
+
+      // E2: Plancha semana 2 -> 3 vueltas (series), 45 segs, micropausa 20, macropausa 60
+      const ejSes2 = sesion.ejercicios[1];
+      expect(ejSes2.bloque).toBe(BloqueEstructura.E2);
+      expect(ejSes2.series).toHaveLength(3);
+      expect(ejSes2.prescripcion.cantidadSeries).toBe(3);
+      expect(ejSes2.prescripcion.segundosPrescritos).toBe(45);
+      expect(ejSes2.micropausaSegundos).toBe(20);
+      expect(ejSes2.macropausaSegundos).toBe(60);
+    });
+
+    it('soporta planes legados INDIVIDUAL sin exigir semana', () => {
+      const ej1 = crearEjercicio('ej-1', 'Sentadilla');
+      const plan = PlanEntrenamiento.crearBorrador({
+        id: 'plan-legado',
+        alumnoId: 'alumno-1',
+        autorId: 'profesor-1',
+        modalidad: ModalidadPlan.INDIVIDUAL,
+        nombre: 'Plan Tradicional',
+        objetivoEntrenamiento: 'Hipertrofia',
+        fechaInicioPropuesta: '2026-11-02',
+        semanas: 4,
+      });
+
+      plan.actualizarBorrador({
+        revisionEsperada: 1,
+        dias: [
+          {
+            id: 'dia-1',
+            ocurrencias: [
+              {
+                id: 'oc-1',
+                ejercicio: ej1,
+                datosPrescripcion: {
+                  cantidadSeries: 3,
+                  repeticionesPrescritas: 10,
+                  descansoSegundos: 60,
+                  cargaKg: 40,
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      plan.publicar({
+        fechaActualArgentina: '2026-11-02',
+        instantePublicacion: new Date('2026-11-02T10:00:00Z'),
+        ejerciciosPorId: new Map([[ej1.id, ej1]]),
+        planesPublicadosExistentes: [],
+      });
+
+      const sesion = SesionEntrenamiento.iniciarDesdeDiaPlan({
+        id: 'sesion-legada',
+        alumnoId: 'alumno-1',
+        plan,
+        diaPlanId: 'dia-1',
+        fechaActualArgentina: '2026-11-02',
+        generarIdEjercicioEnSesion: () => `ej-ses-${Math.random()}`,
+      });
+
+      expect(sesion.modalidad).toBe(ModalidadPlan.INDIVIDUAL);
+      expect(sesion.semanaSeleccionada).toBeNull();
+      expect(sesion.ejercicios[0].series).toHaveLength(3);
+      expect(sesion.ejercicios[0].bloque).toBeNull();
+    });
+  });
+});
