@@ -10,6 +10,7 @@ import { FichaEjercicio } from '../../../domain/planes/ficha-ejercicio.vo';
 import { ModalidadPlan } from '../../../domain/planes/modalidad-plan.enum';
 import { Prescripcion } from '../../../domain/planes/prescripcion.vo';
 import { EjercicioEnSesion } from '../../../domain/sesiones/ejercicio-en-sesion.entity';
+import { EncuestaWellness } from '../../../domain/sesiones/encuesta-wellness.vo';
 import { EstadoSerie } from '../../../domain/sesiones/estado-serie.enum';
 import { EstadoSesion } from '../../../domain/sesiones/estado-sesion.enum';
 import { Motivo } from '../../../domain/sesiones/motivo.vo';
@@ -66,6 +67,15 @@ export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEnt
       estado: sesion.estado,
       revision: sesion.revision,
       motivoCancelacion: sesion.motivoCancelacion ? sesion.motivoCancelacion.valor : null,
+      wellnessFatiga: sesion.wellness ? sesion.wellness.fatiga.valor : null,
+      wellnessCalidadSueno: sesion.wellness ? sesion.wellness.calidadSueno.valor : null,
+      wellnessDolorMuscular: sesion.wellness ? sesion.wellness.dolorMuscular.valor : null,
+      wellnessNivelEstres: sesion.wellness ? sesion.wellness.nivelEstres.valor : null,
+      wellnessEstadoAnimico: sesion.wellness ? sesion.wellness.estadoAnimico.valor : null,
+      wellnessPuntajeTotal: sesion.wellness ? sesion.wellness.calcularPuntajeTotal() : null,
+      wellnessPromedio: sesion.wellness ? sesion.wellness.calcularPromedio() : null,
+      wellnessNivelAlerta: sesion.wellness ? sesion.wellness.determinarNivelAlerta() : null,
+      wellnessRegistradaEn: sesion.wellness ? sesion.wellness.registradaEn : null,
       iniciadaEn: sesion.iniciadaEn,
       actualizadaEn: sesion.actualizadaEn,
       cerradaEn: sesion.cerradaEn,
@@ -334,6 +344,24 @@ export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEnt
         continue;
       }
 
+      const wellnessDominio =
+        filaSesion.wellnessFatiga !== null &&
+        filaSesion.wellnessCalidadSueno !== null &&
+        filaSesion.wellnessDolorMuscular !== null &&
+        filaSesion.wellnessNivelEstres !== null &&
+        filaSesion.wellnessEstadoAnimico !== null
+          ? EncuestaWellness.reconstituir({
+              fatiga: Number(filaSesion.wellnessFatiga),
+              calidadSueno: Number(filaSesion.wellnessCalidadSueno),
+              dolorMuscular: Number(filaSesion.wellnessDolorMuscular),
+              nivelEstres: Number(filaSesion.wellnessNivelEstres),
+              estadoAnimico: Number(filaSesion.wellnessEstadoAnimico),
+              registradaEn: filaSesion.wellnessRegistradaEn
+                ? new Date(filaSesion.wellnessRegistradaEn)
+                : new Date(filaSesion.iniciadaEn),
+            })
+          : null;
+
       const sesionDominio = SesionEntrenamiento.reconstruir({
         id: filaSesion.id,
         alumnoId: filaSesion.alumnoId,
@@ -351,6 +379,7 @@ export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEnt
         motivoCancelacion: filaSesion.motivoCancelacion
           ? Motivo.crear(filaSesion.motivoCancelacion)
           : null,
+        wellness: wellnessDominio,
         iniciadaEn: new Date(filaSesion.iniciadaEn),
         actualizadaEn: new Date(filaSesion.actualizadaEn),
         cerradaEn: filaSesion.cerradaEn ? new Date(filaSesion.cerradaEn) : null,

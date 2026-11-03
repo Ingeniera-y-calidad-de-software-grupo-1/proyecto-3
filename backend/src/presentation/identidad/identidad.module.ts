@@ -54,6 +54,7 @@ import { CancelarSesionUseCase } from '../../application/sesiones/casos-uso/canc
 import { FinalizarSesionUseCase } from '../../application/sesiones/casos-uso/finalizar-sesion.use-case';
 import { GuardarAvanceSesionUseCase } from '../../application/sesiones/casos-uso/guardar-avance-sesion.use-case';
 import { IniciarEntrenamientoUseCase } from '../../application/sesiones/casos-uso/iniciar-entrenamiento.use-case';
+import { RegistrarEncuestaWellnessUseCase } from '../../application/sesiones/casos-uso/registrar-encuesta-wellness.use-case';
 import { ListarMisSesionesAlumnoUseCase } from '../../application/sesiones/casos-uso/listar-mis-sesiones-alumno.use-case';
 import { ListarSesionesAlumnoProfesorUseCase } from '../../application/sesiones/casos-uso/listar-sesiones-alumno-profesor.use-case';
 import { ObtenerMiSesionAlumnoUseCase } from '../../application/sesiones/casos-uso/obtener-mi-sesion-alumno.use-case';
@@ -410,6 +411,12 @@ export class IdentidadModule {
         useFactory: (uow: UnidadDeTrabajo, generador: GeneradorIdentidad, reloj: RelojSistema) =>
           new IniciarEntrenamientoUseCase(uow, generador, reloj),
         inject: [UNIDAD_DE_TRABAJO, GENERADOR_IDENTIDAD, RELOJ_SISTEMA],
+      },
+      {
+        provide: RegistrarEncuestaWellnessUseCase,
+        useFactory: (uow: UnidadDeTrabajo, reloj: RelojSistema) =>
+          new RegistrarEncuestaWellnessUseCase(uow, reloj),
+        inject: [UNIDAD_DE_TRABAJO, RELOJ_SISTEMA],
       },
       {
         provide: ObtenerMiSesionEnCursoUseCase,

@@ -860,7 +860,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                                   {detalleAbierto && (
                                     <div
                                       className="card form-stack"
-                                      style={{ background: '#ffffff', border: '1px solid #e2e8f0' }}
+                                      style={{ background: 'var(--surface-elevated)', border: '1px solid rgba(255, 255, 255, 0.12)' }}
                                       data-testid={`alumno-detalle-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
                                     >
                                       <div className="account-summary">

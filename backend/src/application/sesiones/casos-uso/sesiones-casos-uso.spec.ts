@@ -51,6 +51,7 @@ import { ListarSesionesAlumnoProfesorUseCase } from './listar-sesiones-alumno-pr
 import { ObtenerMiSesionAlumnoUseCase } from './obtener-mi-sesion-alumno.use-case';
 import { ObtenerMiSesionEnCursoUseCase } from './obtener-mi-sesion-en-curso.use-case';
 import { ObtenerSesionProfesorUseCase } from './obtener-sesion-profesor.use-case';
+import { RegistrarEncuestaWellnessUseCase } from './registrar-encuesta-wellness.use-case';
 
 class RepositorioCuentaEnMemoria implements RepositorioCuenta {
   private readonly cuentas = new Map<string, Cuenta>();
@@ -512,7 +513,18 @@ describe('Casos de uso de Sesiones de Entrenamiento (HU-06, HU-07, MCA-09.1, MR-
       cuentaAlumnoAutenticadoId: alumnoCuenta.id,
       planId: planPublicado.id,
       diaPlanId: 'dia-1',
+      wellness: {
+        fatiga: 4,
+        calidadSueno: 4,
+        dolorMuscular: 4,
+        nivelEstres: 4,
+        estadoAnimico: 4,
+      },
     });
+
+    expect(sesion.wellness).not.toBeNull();
+    expect(sesion.wellness?.promedio).toBe(4.0);
+    expect(sesion.wellness?.nivelAlerta).toBe('VERDE');
 
     const ejPressId = sesion.ejercicios[0].id;
     const ejPlanchaId = sesion.ejercicios[1].id;
@@ -634,5 +646,31 @@ describe('Casos de uso de Sesiones de Entrenamiento (HU-06, HU-07, MCA-09.1, MR-
     expect(pagina2Profesor.items).toHaveLength(5);
     expect(pagina2Profesor.items[0].motivoCancelacion).toBe('Cancelación de prueba #5');
     expect(pagina2Profesor.items[4].motivoCancelacion).toBe('Cancelación de prueba #1');
+  });
+
+  it('permite registrar la encuesta Wellness en una sesión en curso mediante RegistrarEncuestaWellnessUseCase', async () => {
+    const registrarWellnessUseCase = new RegistrarEncuestaWellnessUseCase(unidadDeTrabajo, reloj);
+
+    const inicio = await iniciarUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      planId: planPublicado.id,
+      diaPlanId: 'dia-1',
+    });
+
+    const actualizada = await registrarWellnessUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      sesionId: inicio.sesion.id,
+      fatiga: 5,
+      calidadSueno: 5,
+      dolorMuscular: 4,
+      nivelEstres: 4,
+      estadoAnimico: 5,
+    });
+
+    expect(actualizada.wellness).not.toBeNull();
+    expect(actualizada.wellness?.promedio).toBe(4.6);
+    expect(actualizada.wellness?.puntajeTotal).toBe(23);
+    expect(actualizada.wellness?.nivelAlerta).toBe('VERDE');
+    expect(actualizada.wellness?.fatigaTexto).toBe('Muy baja');
   });
 });

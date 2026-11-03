@@ -8,6 +8,7 @@ import { PlanEntrenamiento } from '../planes/plan-entrenamiento.entity';
 import { Prescripcion } from '../planes/prescripcion.vo';
 import { ClasificadorEjecucion } from './clasificador-ejecucion.service';
 import { EjercicioEnSesion } from './ejercicio-en-sesion.entity';
+import { EncuestaWellness } from './encuesta-wellness.vo';
 import { EstadoSerie } from './estado-serie.enum';
 import { EstadoSesion } from './estado-sesion.enum';
 import { Motivo } from './motivo.vo';
@@ -377,11 +378,23 @@ describe('Dominio de Sesiones de Entrenamiento y Semáforo (HU-06, HU-07, MR-11.
       });
       expect(() => sesion.finalizar()).toThrow(/percepción de esfuerzo/);
 
-      // Informa percepción y finaliza
+      // Informa percepción pero falta Wellness -> rechaza finalizar
       sesion.informarPercepcion({
         ejercicioEnSesionId: 'ej-sesion-1',
         percepcion: PercepcionEsfuerzo.ADECUADA,
       });
+      expect(() => sesion.finalizar()).toThrow(/encuesta de bienestar \(Wellness\)/);
+
+      // Registra Wellness y finaliza con éxito
+      sesion.registrarWellness(
+        EncuestaWellness.crear({
+          fatiga: 4,
+          calidadSueno: 4,
+          dolorMuscular: 4,
+          nivelEstres: 4,
+          estadoAnimico: 4,
+        }),
+      );
       expect(sesion.finalizar()).toBe(true);
       expect(sesion.estado).toBe(EstadoSesion.FINALIZADA);
 
@@ -409,6 +422,13 @@ describe('Dominio de Sesiones de Entrenamiento y Semáforo (HU-06, HU-07, MR-11.
         alumnoId: 'alumno-1',
         plan,
         diaPlanId: plan.dias[0].id,
+        wellness: EncuestaWellness.crear({
+          fatiga: 3,
+          calidadSueno: 4,
+          dolorMuscular: 3,
+          nivelEstres: 3,
+          estadoAnimico: 4,
+        }),
         fechaActualArgentina: '2026-05-10',
         generarIdEjercicioEnSesion: () => `ej-sesion-${++seqEj}`,
       });
@@ -802,6 +822,64 @@ describe('Dominio de Sesiones de Entrenamiento y Semáforo (HU-06, HU-07, MR-11.
       if (caso.fragmentoNoPermitido) {
         expect(resultado.explicacion).not.toContain(caso.fragmentoNoPermitido);
       }
+    });
+  });
+
+  describe('Encuesta Wellness en Sesión de Entrenamiento (McLean et al. 2010)', () => {
+    it('permite registrar la encuesta Wellness en una sesión en curso y exponer sus métricas', () => {
+      const { plan } = crearPlanPublicadoParaTest();
+      let seqEj = 0;
+      const sesion = SesionEntrenamiento.iniciarDesdeDiaPlan({
+        id: 'sesion-wellness-1',
+        alumnoId: 'alumno-1',
+        plan,
+        diaPlanId: plan.dias[0].id,
+        fechaActualArgentina: '2026-05-10',
+        generarIdEjercicioEnSesion: () => `ej-sesion-${++seqEj}`,
+      });
+
+      expect(sesion.wellness).toBeNull();
+
+      const wellness = EncuestaWellness.crear({
+        fatiga: 5,
+        calidadSueno: 4,
+        dolorMuscular: 4,
+        nivelEstres: 5,
+        estadoAnimico: 4,
+      });
+
+      sesion.registrarWellness(wellness);
+      expect(sesion.wellness).not.toBeNull();
+      expect(sesion.wellness?.calcularPuntajeTotal()).toBe(22);
+      expect(sesion.wellness?.calcularPromedio()).toBe(4.4);
+      expect(sesion.wellness?.determinarNivelAlerta()).toBe('VERDE');
+    });
+
+    it('impide registrar la encuesta Wellness en una sesión cerrada (inmutabilidad)', () => {
+      const { plan } = crearPlanPublicadoParaTest();
+      let seqEj = 0;
+      const sesion = SesionEntrenamiento.iniciarDesdeDiaPlan({
+        id: 'sesion-cancelada-wellness',
+        alumnoId: 'alumno-1',
+        plan,
+        diaPlanId: plan.dias[0].id,
+        fechaActualArgentina: '2026-05-10',
+        generarIdEjercicioEnSesion: () => `ej-sesion-${++seqEj}`,
+      });
+
+      sesion.cancelar({ motivo: Motivo.crear('Fuerza mayor') });
+
+      const wellness = EncuestaWellness.crear({
+        fatiga: 3,
+        calidadSueno: 3,
+        dolorMuscular: 3,
+        nivelEstres: 3,
+        estadoAnimico: 3,
+      });
+
+      expect(() => sesion.registrarWellness(wellness)).toThrow(
+        /Solo se puede registrar la encuesta Wellness en una sesión en curso/,
+      );
     });
   });
 });

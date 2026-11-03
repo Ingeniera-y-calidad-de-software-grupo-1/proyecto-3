@@ -13,21 +13,13 @@ export class DiaPlan {
   private _orden: number;
   private _ocurrencias: OcurrenciaPlan[];
 
-  private constructor(
-    id: string,
-    orden: number,
-    ocurrencias: OcurrenciaPlan[],
-  ) {
+  private constructor(id: string, orden: number, ocurrencias: OcurrenciaPlan[]) {
     this._id = id;
     this._orden = orden;
     this._ocurrencias = ocurrencias;
   }
 
-  public static crear(
-    id: string,
-    orden: number,
-    ocurrencias: OcurrenciaPlan[] = [],
-  ): DiaPlan {
+  public static crear(id: string, orden: number, ocurrencias: OcurrenciaPlan[] = []): DiaPlan {
     const idLimpio = (id ?? '').trim();
     if (!idLimpio) {
       throw new ErrorDominioPlan(

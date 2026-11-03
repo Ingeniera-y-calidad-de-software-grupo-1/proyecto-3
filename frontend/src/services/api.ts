@@ -87,6 +87,33 @@ export interface VistaEjercicioEnSesionDto {
   series: VistaSerieSesionDto[];
 }
 
+export type NivelAlertaWellness = 'VERDE' | 'AMARILLO' | 'ROJO';
+
+export interface VistaWellnessDto {
+  fatiga: number;
+  fatigaTexto: string;
+  calidadSueno: number;
+  calidadSuenoTexto: string;
+  dolorMuscular: number;
+  dolorMuscularTexto: string;
+  nivelEstres: number;
+  nivelEstresTexto: string;
+  estadoAnimico: number;
+  estadoAnimicoTexto: string;
+  puntajeTotal: number;
+  promedio: number;
+  nivelAlerta: NivelAlertaWellness;
+  registradaEn: string;
+}
+
+export interface DatosEntradaWellnessDto {
+  fatiga: number;
+  calidadSueno: number;
+  dolorMuscular: number;
+  nivelEstres: number;
+  estadoAnimico: number;
+}
+
 export interface ResumenConteoSemaforoDto {
   verdes: number;
   amarillos: number;
@@ -112,6 +139,7 @@ export interface VistaResumenSesionDto {
   seriesPendientes: number;
   resumenSemaforo: ResumenConteoSemaforoDto;
   motivoCancelacion: string | null;
+  wellness?: VistaWellnessDto | null;
   iniciadaEn: string;
   actualizadaEn: string;
   cerradaEn: string | null;
@@ -729,6 +757,7 @@ export const apiIdentidad = {
     planId: string;
     diaPlanId: string;
     semana?: number;
+    wellness?: DatosEntradaWellnessDto;
   }): Promise<{ sesion: VistaDetalleSesionDto; retomada: boolean }> {
     return solicitarJson<{ sesion: VistaDetalleSesionDto; retomada: boolean }>(
       '/api/mis-sesiones/iniciar',
@@ -736,6 +765,20 @@ export const apiIdentidad = {
         method: 'POST',
         requiereCsrf: true,
         body: JSON.stringify(params),
+      },
+    );
+  },
+
+  async registrarWellnessSesion(
+    sesionId: string,
+    datos: DatosEntradaWellnessDto,
+  ): Promise<{ sesion: VistaDetalleSesionDto }> {
+    return solicitarJson<{ sesion: VistaDetalleSesionDto }>(
+      `/api/mis-sesiones/${encodeURIComponent(sesionId)}/wellness`,
+      {
+        method: 'POST',
+        requiereCsrf: true,
+        body: JSON.stringify(datos),
       },
     );
   },

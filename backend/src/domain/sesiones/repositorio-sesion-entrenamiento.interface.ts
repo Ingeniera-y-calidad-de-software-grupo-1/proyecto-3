@@ -8,6 +8,7 @@ import { EstadoSesion } from './estado-sesion.enum';
 import { PercepcionEsfuerzo } from './percepcion-esfuerzo.enum';
 import { ColorSemaforo, TextoResultadoSemaforo } from './resultado-semaforo.vo';
 import { SesionEntrenamiento } from './sesion-entrenamiento.entity';
+import { VistaWellnessPlano } from './encuesta-wellness.vo';
 
 export const REPOSITORIO_SESION_ENTRENAMIENTO = Symbol('REPOSITORIO_SESION_ENTRENAMIENTO');
 
@@ -81,6 +82,7 @@ export interface VistaResumenSesion {
   seriesPendientes: number;
   resumenSemaforo: ResumenConteoSemaforo;
   motivoCancelacion: string | null;
+  wellness: VistaWellnessPlano | null;
   iniciadaEn: Date;
   actualizadaEn: Date;
   cerradaEn: Date | null;
@@ -201,6 +203,7 @@ export function construirVistaDetalleSesion(sesion: SesionEntrenamiento): VistaD
       rojos,
     },
     motivoCancelacion: sesion.motivoCancelacion ? sesion.motivoCancelacion.valor : null,
+    wellness: sesion.wellness ? sesion.wellness.aObjetoPlano() : null,
     iniciadaEn: sesion.iniciadaEn,
     actualizadaEn: sesion.actualizadaEn,
     cerradaEn: sesion.cerradaEn,
@@ -229,6 +232,7 @@ export function construirVistaResumenSesion(sesion: SesionEntrenamiento): VistaR
     seriesPendientes: detalle.seriesPendientes,
     resumenSemaforo: detalle.resumenSemaforo,
     motivoCancelacion: detalle.motivoCancelacion,
+    wellness: detalle.wellness,
     iniciadaEn: detalle.iniciadaEn,
     actualizadaEn: detalle.actualizadaEn,
     cerradaEn: detalle.cerradaEn,

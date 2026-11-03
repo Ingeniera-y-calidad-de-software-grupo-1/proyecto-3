@@ -3,12 +3,14 @@ import {
   apiIdentidad,
   ColorSemaforo,
   ConvencionCarga,
+  DatosEntradaWellnessDto,
   EntradaEjercicioAvanceDto,
   ErrorApi,
   EstadoSerie,
   PercepcionEsfuerzo,
   VistaDetalleSesionDto,
 } from '../services/api';
+import { EncuestaWellnessFormulario, EncuestaWellnessResumen } from './EncuestaWellnessCard';
 
 interface AlumnoEntrenamientoSectionProps {
   sesionInicial: VistaDetalleSesionDto;
@@ -172,6 +174,30 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
   // Reproductor de video bajo demanda por ejercicio en sesión
   const [videoAbiertoId, setVideoAbiertoId] = useState<string | null>(null);
 
+  // Registro de encuesta Wellness
+  const [registrandoWellness, setRegistrandoWellness] = useState(false);
+
+  const manejarRegistrarWellness = async (datos: DatosEntradaWellnessDto) => {
+    setRegistrandoWellness(true);
+    setErrorOperacion(null);
+    try {
+      const respuesta = await apiIdentidad.registrarWellnessSesion(sesion.id, datos);
+      setSesion(respuesta.sesion);
+      onActualizarSesion(respuesta.sesion);
+      setMensajeExito('Encuesta Wellness registrada correctamente. ¡Buen entrenamiento!');
+    } catch (err) {
+      if (err instanceof ErrorApi && err.status === 401) {
+        onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+        return;
+      }
+      setErrorOperacion(
+        err instanceof Error ? err.message : 'Error al registrar encuesta Wellness.',
+      );
+    } finally {
+      setRegistrandoWellness(false);
+    }
+  };
+
   useEffect(() => {
     setSesion(sesionInicial);
     setEdicionPorEjercicio(construirEstadoEditableDesdeSesion(sesionInicial));
@@ -248,6 +274,38 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
               estado: 'OMITIDA' as EstadoSerie,
               cumplioObjetivo: null,
               cargaKgTexto: '',
+            }
+          : s,
+      );
+      const quedaAlgunaRealizada = nuevasSeries.some((s) => s.estado === 'REALIZADA');
+      return {
+        ...prev,
+        [ejercicioId]: {
+          ...actual,
+          percepcion: quedaAlgunaRealizada ? actual.percepcion : null,
+          series: nuevasSeries,
+        },
+      };
+    });
+  };
+
+  const desmarcarSerie = (ejercicioId: string, ordinal: number) => {
+    if (!esEnCurso) return;
+    setErrorOperacion(null);
+    setMensajeExito(null);
+    setHayCambiosSinGuardar(true);
+
+    setEdicionPorEjercicio((prev) => {
+      const actual = prev[ejercicioId];
+      if (!actual) return prev;
+      const nuevasSeries = actual.series.map((s) =>
+        s.ordinal === ordinal
+          ? {
+              ...s,
+              estado: 'PENDIENTE' as EstadoSerie,
+              cumplioObjetivo: null,
+              cargaKgTexto: '',
+              motivoOmisionTexto: '',
             }
           : s,
       );
@@ -539,9 +597,6 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         <div
           className="alert alert-info"
           style={{
-            background: '#f0f9ff',
-            borderColor: '#bae6fd',
-            color: '#0369a1',
             margin: '0.75rem 0',
           }}
           data-testid="circuito-info-banner"
@@ -560,13 +615,19 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
       {mostrarAvisoSalidaSinGuardar && (
         <div
           className="card form-stack"
-          style={{ border: '2px solid #f59e0b', background: '#fffbeb' }}
+          style={{
+            border: '2px solid rgba(245, 158, 11, 0.7)',
+            background: 'rgba(245, 158, 11, 0.12)',
+            color: 'var(--text-primary)',
+          }}
           role="dialog"
           aria-labelledby="titulo-cambios-sin-guardar"
           data-testid="modal-cambios-sin-guardar"
         >
-          <h3 id="titulo-cambios-sin-guardar">Tenés cambios sin guardar en tu sesión</h3>
-          <p className="card-helper">
+          <h3 id="titulo-cambios-sin-guardar" style={{ color: 'var(--text-primary)' }}>
+            Tenés cambios sin guardar en tu sesión
+          </h3>
+          <p className="card-helper" style={{ color: 'var(--text-secondary)' }}>
             ¿Deseás guardar el avance registrado antes de salir, descartar los cambios no guardados
             o permanecer en la sesión?
           </p>
@@ -621,7 +682,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         <div
           className="account-summary"
           data-testid="sesion-resumen-final"
-          style={{ background: '#f8fafc' }}
+          style={{ background: 'var(--surface-elevated)', border: '1px solid rgba(255, 255, 255, 0.15)' }}
         >
           <div className="summary-row">
             <span className="summary-label">Resumen del semáforo de la sesión:</span>
@@ -643,6 +704,16 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         </div>
       )}
 
+      {/* Encuesta Wellness del alumno */}
+      {sesion.wellness ? (
+        <EncuestaWellnessResumen wellness={sesion.wellness} />
+      ) : esEnCurso ? (
+        <EncuestaWellnessFormulario
+          onGuardar={manejarRegistrarWellness}
+          cargando={registrandoWellness}
+        />
+      ) : null}
+
       {/* Lista de ocurrencias de ejercicios en la sesión */}
       {sesion.modalidad === 'CIRCUITO_SEMANAL' ? (
         /* Organización por Estructura y Vueltas: Bloque → Vuelta → Ejercicios (HU-06/HU-07 circuitos) */
@@ -660,14 +731,18 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                 <div
                   key={bloque}
                   className="card form-stack"
-                  style={{ border: '2px solid #cbd5e1', padding: '1.25rem' }}
+                  style={{
+                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    padding: '1.25rem',
+                    background: 'var(--surface-bg)',
+                  }}
                   data-testid={`sesion-bloque-card-${bloque}`}
                 >
                   {/* Cabecera del Bloque */}
                   <div
                     className="list-header"
                     style={{
-                      borderBottom: '1px solid #e2e8f0',
+                      borderBottom: '1px solid rgba(255, 255, 255, 0.12)',
                       paddingBottom: '0.75rem',
                       marginBottom: '0.5rem',
                     }}
@@ -680,11 +755,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                         >
                           Estructura {bloque}
                         </span>
-                        <span className="card-helper" style={{ fontSize: '0.9rem' }}>
+                        <span className="card-helper" style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                           {ejsBloque.length} ejercicio(s) • {totalVueltas} vuelta(s)
                         </span>
                       </div>
-                      <p className="card-helper" style={{ margin: '0.35rem 0 0 0' }}>
+                      <p className="card-helper" style={{ margin: '0.35rem 0 0 0', color: 'var(--text-secondary)' }}>
                         ⏸ Micropausa entre vueltas: <strong>{micropausa} seg</strong>
                         {!esUltimoBloque ? (
                           <>
@@ -703,16 +778,26 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                     {Array.from({ length: totalVueltas }, (_, i) => i + 1).map((numVuelta) => {
                       const esUltimaVuelta = numVuelta === totalVueltas;
 
+                      // Estadísticas de checklist para esta vuelta
+                      const seriesVuelta = ejsBloque
+                        .map((ej) => edicionPorEjercicio[ej.id]?.series.find((s) => s.ordinal === numVuelta))
+                        .filter(Boolean) as SerieEditableLocal[];
+                      const completadasVuelta = seriesVuelta.filter(
+                        (s) => s.estado === 'REALIZADA' || s.estado === 'OMITIDA',
+                      ).length;
+                      const totalEjerciciosVuelta = ejsBloque.length;
+                      const vueltaCompleta = completadasVuelta === totalEjerciciosVuelta;
+
                       return (
                         <div
                           key={numVuelta}
                           className="form-stack"
                           style={{
-                            background: '#f8fafc',
-                            padding: '0.85rem',
+                            background: 'rgba(15, 23, 42, 0.45)',
+                            padding: '1rem',
                             borderRadius: '8px',
-                            border: '1px solid #e2e8f0',
-                            gap: '0.75rem',
+                            border: '1px solid rgba(255, 255, 255, 0.12)',
+                            gap: '0.85rem',
                           }}
                           data-testid={`vuelta-${bloque}-${numVuelta}`}
                         >
@@ -721,15 +806,33 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'space-between',
-                              borderBottom: '1px solid #e2e8f0',
-                              paddingBottom: '0.4rem',
+                              borderBottom: '1px solid rgba(255, 255, 255, 0.12)',
+                              paddingBottom: '0.5rem',
+                              flexWrap: 'wrap',
+                              gap: '0.5rem',
                             }}
                           >
-                            <span
-                              style={{ fontWeight: 600, color: '#1e293b', fontSize: '0.95rem' }}
-                            >
-                              Estructura {bloque} — Vuelta #{numVuelta} de {totalVueltas}
-                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                              <span
+                                style={{
+                                  fontWeight: 700,
+                                  color: 'var(--text-primary)',
+                                  fontSize: '1rem',
+                                  letterSpacing: '0.01em',
+                                }}
+                              >
+                                Estructura {bloque} — Vuelta #{numVuelta} de {totalVueltas}
+                              </span>
+                              <span
+                                className={`status-pill ${vueltaCompleta ? 'pill-active' : 'pill-info'}`}
+                                style={{ fontSize: '0.75rem' }}
+                                data-testid={`checklist-vuelta-${bloque}-${numVuelta}`}
+                              >
+                                {vueltaCompleta
+                                  ? '✓ Vuelta completada'
+                                  : `Checklist vuelta: ${completadasVuelta}/${totalEjerciciosVuelta} completados`}
+                              </span>
+                            </div>
                             <span className="status-pill pill-secondary">Vuelta #{numVuelta}</span>
                           </div>
 
@@ -744,6 +847,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               const reproduciendoVideo =
                                 videoAbiertoId === `${ej.id}-v${numVuelta}`;
 
+                              const estaRealizada = serie.estado === 'REALIZADA';
+                              const estaOmitida = serie.estado === 'OMITIDA';
+
                               return (
                                 <div
                                   key={`${ej.id}-v${numVuelta}`}
@@ -751,11 +857,25 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                   style={{
                                     flexDirection: 'column',
                                     alignItems: 'stretch',
-                                    gap: '0.6rem',
-                                    background: '#ffffff',
-                                    border: '1px solid #e2e8f0',
-                                    borderRadius: '6px',
-                                    padding: '0.75rem',
+                                    gap: '0.75rem',
+                                    background: estaRealizada
+                                      ? 'rgba(16, 185, 129, 0.08)'
+                                      : estaOmitida
+                                        ? 'rgba(239, 68, 68, 0.08)'
+                                        : 'var(--surface-elevated)',
+                                    border: estaRealizada
+                                      ? '1px solid rgba(16, 185, 129, 0.45)'
+                                      : estaOmitida
+                                        ? '1px solid rgba(239, 68, 68, 0.45)'
+                                        : '1px solid rgba(255, 255, 255, 0.12)',
+                                    borderRadius: '8px',
+                                    padding: '0.85rem',
+                                    boxShadow: estaRealizada
+                                      ? '0 0 0 1px rgba(16, 185, 129, 0.2)'
+                                      : estaOmitida
+                                        ? '0 0 0 1px rgba(239, 68, 68, 0.2)'
+                                        : 'none',
+                                    transition: 'all 0.15s ease',
                                   }}
                                   data-testid={`sesion-ej-${ej.orden}-serie-${numVuelta}`}
                                 >
@@ -763,8 +883,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                     <div>
                                       <div className="profesor-title-row">
                                         <span
-                                          className="profesor-name"
-                                          style={{ fontSize: '0.95rem' }}
+                                          style={{
+                                            fontWeight: 700,
+                                            fontSize: '1rem',
+                                            color: 'var(--text-primary)',
+                                          }}
                                         >
                                           #{ej.orden} • {ej.nombreEjercicio}
                                         </span>
@@ -780,7 +903,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                       </div>
                                       <p
                                         className="card-helper"
-                                        style={{ margin: '0.2rem 0 0 0', fontSize: '0.8rem' }}
+                                        style={{
+                                          margin: '0.25rem 0 0 0',
+                                          fontSize: '0.85rem',
+                                          color: 'var(--text-secondary)',
+                                        }}
                                       >
                                         <strong>Prescripción:</strong>{' '}
                                         {ej.modalidad === 'REPETICIONES'
@@ -796,26 +923,31 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                       {ej.indicaciones && (
                                         <p
                                           className="card-helper"
-                                          style={{ margin: '0.2rem 0 0 0', fontSize: '0.8rem' }}
+                                          style={{
+                                            margin: '0.2rem 0 0 0',
+                                            fontSize: '0.8rem',
+                                            color: 'var(--text-muted)',
+                                          }}
                                         >
                                           <strong>Indicaciones:</strong> {ej.indicaciones}
                                         </p>
                                       )}
                                     </div>
 
-                                    {/* Estado y acciones de la serie en esta vuelta */}
+                                    {/* Checklist: Estado y acciones de la serie en esta vuelta */}
                                     <div
                                       style={{
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: '0.5rem',
+                                        flexWrap: 'wrap',
                                       }}
                                     >
                                       <span
                                         className={`status-pill ${
-                                          serie.estado === 'REALIZADA'
+                                          estaRealizada
                                             ? 'pill-active'
-                                            : serie.estado === 'OMITIDA'
+                                            : estaOmitida
                                               ? 'pill-inactive'
                                               : 'pill-info'
                                         }`}
@@ -825,14 +957,24 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                       </span>
 
                                       {esEnCurso && (
-                                        <div className="form-actions" style={{ margin: 0 }}>
+                                        <div className="form-actions" style={{ margin: 0, gap: '0.4rem' }}>
                                           <button
                                             type="button"
-                                            className={`btn btn-sm ${
-                                              serie.estado === 'REALIZADA'
-                                                ? 'btn-primary'
-                                                : 'btn-secondary'
-                                            }`}
+                                            className="btn btn-sm"
+                                            style={{
+                                              background: estaRealizada
+                                                ? '#10b981'
+                                                : 'rgba(16, 185, 129, 0.18)',
+                                              color: estaRealizada ? '#ffffff' : '#34d399',
+                                              border: estaRealizada
+                                                ? '1px solid #059669'
+                                                : '1px solid rgba(16, 185, 129, 0.55)',
+                                              fontWeight: 700,
+                                              cursor: 'pointer',
+                                              boxShadow: estaRealizada
+                                                ? '0 2px 4px rgba(16, 185, 129, 0.3)'
+                                                : 'none',
+                                            }}
                                             onClick={() =>
                                               marcarSerieRealizada(
                                                 ej.id,
@@ -842,21 +984,51 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                               )
                                             }
                                             data-testid={`btn-serie-realizada-${ej.orden}-${serie.ordinal}`}
+                                            title={
+                                              estaRealizada
+                                                ? 'Serie completada en el checklist'
+                                                : 'Tildar serie como realizada en el checklist'
+                                            }
                                           >
-                                            Realizada
+                                            {estaRealizada ? '✓ Realizada' : '☐ Tildar realizada'}
                                           </button>
                                           <button
                                             type="button"
-                                            className={`btn btn-sm ${
-                                              serie.estado === 'OMITIDA'
-                                                ? 'btn-primary'
-                                                : 'btn-outline'
-                                            }`}
+                                            className="btn btn-sm"
+                                            style={{
+                                              background: estaOmitida
+                                                ? '#ef4444'
+                                                : 'rgba(239, 68, 68, 0.12)',
+                                              color: estaOmitida ? '#ffffff' : '#fca5a5',
+                                              border: estaOmitida
+                                                ? '1px solid #dc2626'
+                                                : '1px solid rgba(239, 68, 68, 0.45)',
+                                              fontWeight: 600,
+                                              cursor: 'pointer',
+                                            }}
                                             onClick={() => marcarSerieOmitida(ej.id, serie.ordinal)}
                                             data-testid={`btn-serie-omitida-${ej.orden}-${serie.ordinal}`}
+                                            title={estaOmitida ? 'Serie omitida' : 'Omitir serie'}
                                           >
-                                            Omitir
+                                            {estaOmitida ? '✕ Omitida' : '✕ Omitir'}
                                           </button>
+                                          {(estaRealizada || estaOmitida) && (
+                                            <button
+                                              type="button"
+                                              className="btn btn-sm btn-outline"
+                                              style={{
+                                                padding: '0.3rem 0.55rem',
+                                                fontSize: '0.75rem',
+                                                color: 'var(--text-muted)',
+                                                borderColor: 'rgba(255, 255, 255, 0.2)',
+                                              }}
+                                              onClick={() => desmarcarSerie(ej.id, serie.ordinal)}
+                                              data-testid={`btn-serie-desmarcar-${ej.orden}-${serie.ordinal}`}
+                                              title="Volver a estado pendiente"
+                                            >
+                                              ↩ Desmarcar
+                                            </button>
+                                          )}
                                         </div>
                                       )}
                                     </div>
@@ -915,10 +1087,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                   {serie.estado === 'REALIZADA' && (
                                     <div
                                       style={{
-                                        background: '#f8fafc',
-                                        padding: '0.6rem 0.75rem',
+                                        background: 'rgba(15, 23, 42, 0.6)',
+                                        padding: '0.75rem',
                                         borderRadius: '6px',
-                                        border: '1px solid #e2e8f0',
+                                        border: '1px solid rgba(16, 185, 129, 0.25)',
                                       }}
                                     >
                                       {esEnCurso ? (
@@ -926,7 +1098,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                           style={{
                                             display: 'flex',
                                             flexWrap: 'wrap',
-                                            gap: '0.75rem',
+                                            gap: '0.85rem',
                                             alignItems: 'flex-end',
                                           }}
                                         >
@@ -937,7 +1109,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                             <label
                                               htmlFor={`cumplio-${ej.id}-${serie.ordinal}`}
                                               style={{
-                                                fontSize: '0.75rem',
+                                                fontSize: '0.8rem',
+                                                fontWeight: 600,
+                                                color: 'var(--text-secondary)',
                                                 marginBottom: '0.2rem',
                                               }}
                                             >
@@ -960,7 +1134,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                               data-testid={`select-cumplio-${ej.orden}-${serie.ordinal}`}
                                               style={{
                                                 fontSize: '0.85rem',
-                                                padding: '0.25rem 0.5rem',
+                                                padding: '0.35rem 0.6rem',
+                                                background: 'var(--surface-elevated)',
+                                                color: 'var(--text-primary)',
+                                                border: '1px solid rgba(255, 255, 255, 0.18)',
+                                                borderRadius: '0.45rem',
                                               }}
                                             >
                                               <option value="SI">Sí, alcanzó lo prescrito</option>
@@ -971,12 +1149,14 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                           {ej.admiteCarga ? (
                                             <div
                                               className="form-field"
-                                              style={{ minWidth: '150px', margin: 0 }}
+                                              style={{ minWidth: '160px', margin: 0 }}
                                             >
                                               <label
                                                 htmlFor={`carga-${ej.id}-${serie.ordinal}`}
                                                 style={{
-                                                  fontSize: '0.75rem',
+                                                  fontSize: '0.8rem',
+                                                  fontWeight: 600,
+                                                  color: 'var(--text-secondary)',
                                                   marginBottom: '0.2rem',
                                                 }}
                                               >
@@ -998,14 +1178,18 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                                 data-testid={`input-carga-${ej.orden}-${serie.ordinal}`}
                                                 style={{
                                                   fontSize: '0.85rem',
-                                                  padding: '0.25rem 0.5rem',
+                                                  padding: '0.35rem 0.6rem',
+                                                  background: 'var(--surface-elevated)',
+                                                  color: 'var(--text-primary)',
+                                                  border: '1px solid rgba(255, 255, 255, 0.18)',
+                                                  borderRadius: '0.45rem',
                                                 }}
                                               />
                                             </div>
                                           ) : (
                                             <span
                                               className="card-helper"
-                                              style={{ fontSize: '0.75rem' }}
+                                              style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}
                                             >
                                               Sin carga externa (0 kg).
                                             </span>
@@ -1014,16 +1198,16 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                       ) : (
                                         <p
                                           className="card-helper"
-                                          style={{ margin: 0, fontSize: '0.8rem' }}
+                                          style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}
                                         >
                                           Cumplimiento:{' '}
-                                          <strong>
+                                          <strong style={{ color: 'var(--text-primary)' }}>
                                             {serie.cumplioObjetivo
                                               ? 'Sí cumplió el objetivo'
                                               : 'No alcanzó el objetivo'}
                                           </strong>{' '}
                                           • Carga utilizada:{' '}
-                                          <strong>
+                                          <strong style={{ color: 'var(--text-primary)' }}>
                                             {serie.cargaKgTexto !== ''
                                               ? `${serie.cargaKgTexto} kg`
                                               : '0 kg'}
@@ -1037,17 +1221,22 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                   {serie.estado === 'OMITIDA' && (
                                     <div
                                       style={{
-                                        background: '#fff1f2',
-                                        padding: '0.6rem 0.75rem',
+                                        background: 'rgba(15, 23, 42, 0.6)',
+                                        padding: '0.75rem',
                                         borderRadius: '6px',
-                                        border: '1px solid #fecdd3',
+                                        border: '1px solid rgba(239, 68, 68, 0.25)',
                                       }}
                                     >
                                       {esEnCurso ? (
                                         <div className="form-field" style={{ margin: 0 }}>
                                           <label
                                             htmlFor={`motivo-${ej.id}-${serie.ordinal}`}
-                                            style={{ fontSize: '0.75rem', marginBottom: '0.2rem' }}
+                                            style={{
+                                              fontSize: '0.8rem',
+                                              fontWeight: 600,
+                                              color: 'var(--text-secondary)',
+                                              marginBottom: '0.2rem',
+                                            }}
                                           >
                                             Motivo de omisión (obligatorio, 1 a 500 caracteres)
                                           </label>
@@ -1067,17 +1256,21 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                             data-testid={`input-motivo-omision-${ej.orden}-${serie.ordinal}`}
                                             style={{
                                               fontSize: '0.85rem',
-                                              padding: '0.25rem 0.5rem',
+                                              padding: '0.35rem 0.6rem',
+                                              background: 'var(--surface-elevated)',
+                                              color: 'var(--text-primary)',
+                                              border: '1px solid rgba(255, 255, 255, 0.18)',
+                                              borderRadius: '0.45rem',
                                             }}
                                           />
                                         </div>
                                       ) : (
                                         <p
                                           className="card-helper"
-                                          style={{ margin: 0, fontSize: '0.8rem' }}
+                                          style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}
                                         >
                                           Motivo de omisión:{' '}
-                                          <strong>
+                                          <strong style={{ color: 'var(--text-primary)' }}>
                                             {serie.motivoOmisionTexto || 'Sin motivo'}
                                           </strong>
                                         </p>
@@ -1095,11 +1288,12 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               <div
                                 className="account-summary"
                                 style={{
-                                  background: '#f0fdf4',
-                                  borderColor: '#bbf7d0',
-                                  color: '#166534',
+                                  background: 'rgba(16, 185, 129, 0.12)',
+                                  borderColor: 'rgba(16, 185, 129, 0.35)',
+                                  color: '#6ee7b7',
                                   margin: '0.25rem 0 0 0',
-                                  padding: '0.5rem 0.75rem',
+                                  padding: '0.6rem 0.85rem',
+                                  borderRadius: '6px',
                                 }}
                                 data-testid={`micropausa-${bloque}-vuelta-${numVuelta}`}
                               >
@@ -1110,7 +1304,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                 <span
                                   style={{
                                     fontSize: '0.75rem',
-                                    color: '#15803d',
+                                    color: '#a7f3d0',
                                     marginLeft: '0.5rem',
                                   }}
                                 >
@@ -1121,11 +1315,12 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               <div
                                 className="account-summary"
                                 style={{
-                                  background: '#fef3c7',
-                                  borderColor: '#fde68a',
-                                  color: '#92400e',
+                                  background: 'rgba(245, 158, 11, 0.12)',
+                                  borderColor: 'rgba(245, 158, 11, 0.35)',
+                                  color: '#fcd34d',
                                   margin: '0.25rem 0 0 0',
-                                  padding: '0.5rem 0.75rem',
+                                  padding: '0.6rem 0.85rem',
+                                  borderRadius: '6px',
                                 }}
                                 data-testid={`macropausa-${bloque}`}
                               >
@@ -1136,7 +1331,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                 <span
                                   style={{
                                     fontSize: '0.75rem',
-                                    color: '#b45309',
+                                    color: '#fde68a',
                                     marginLeft: '0.5rem',
                                   }}
                                 >
@@ -1155,12 +1350,12 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                     className="form-stack"
                     style={{
                       marginTop: '0.75rem',
-                      borderTop: '1px solid #cbd5e1',
+                      borderTop: '1px solid rgba(255, 255, 255, 0.12)',
                       paddingTop: '0.75rem',
                       gap: '0.75rem',
                     }}
                   >
-                    <h4 style={{ margin: 0, fontSize: '0.95rem' }}>
+                    <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
                       Percepción y Rendimiento — Estructura {bloque}
                     </h4>
                     {ejsBloque.map((ej) => {
@@ -1176,15 +1371,15 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                           key={`percepcion-${ej.id}`}
                           className="card form-stack"
                           style={{
-                            background: '#ffffff',
-                            border: '1px solid #e2e8f0',
+                            background: 'var(--surface-elevated)',
+                            border: '1px solid rgba(255, 255, 255, 0.12)',
                             padding: '0.75rem',
                           }}
                           data-testid={`sesion-ejercicio-card-${ej.orden}`}
                         >
                           <div className="list-header" style={{ marginBottom: 0 }}>
                             <div>
-                              <span className="profesor-name" style={{ fontSize: '0.9rem' }}>
+                              <span style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
                                 #{ej.orden} • {ej.nombreEjercicio}
                               </span>
                               {ej.semaforo && (
@@ -1382,186 +1577,257 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                 <div className="form-stack">
                   <h4>Registro por serie ({ej.cantidadSeries} serie(s))</h4>
                   <ul className="profesor-list">
-                    {seriesLocales.map((serie) => (
-                      <li
-                        key={serie.ordinal}
-                        className="profesor-item"
-                        style={{
-                          flexDirection: 'column',
-                          alignItems: 'stretch',
-                          gap: '0.75rem',
-                        }}
-                        data-testid={`sesion-ej-${ej.orden}-serie-${serie.ordinal}`}
-                      >
-                        <div className="list-header">
-                          <div className="profesor-title-row">
-                            <span className="profesor-name">Serie #{serie.ordinal}</span>
-                            <span
-                              className={`status-pill ${
-                                serie.estado === 'REALIZADA'
-                                  ? 'pill-active'
-                                  : serie.estado === 'OMITIDA'
-                                    ? 'pill-inactive'
-                                    : 'pill-info'
-                              }`}
-                              data-testid={`estado-serie-${ej.orden}-${serie.ordinal}`}
-                            >
-                              {serie.estado}
-                            </span>
-                          </div>
+                    {seriesLocales.map((serie) => {
+                      const estaRealizada = serie.estado === 'REALIZADA';
+                      const estaOmitida = serie.estado === 'OMITIDA';
 
-                          {esEnCurso && (
-                            <div className="form-actions">
-                              <button
-                                type="button"
-                                className={`btn btn-sm ${
-                                  serie.estado === 'REALIZADA' ? 'btn-primary' : 'btn-secondary'
+                      return (
+                        <li
+                          key={serie.ordinal}
+                          className="profesor-item"
+                          style={{
+                            flexDirection: 'column',
+                            alignItems: 'stretch',
+                            gap: '0.75rem',
+                            background: estaRealizada
+                              ? 'rgba(16, 185, 129, 0.08)'
+                              : estaOmitida
+                                ? 'rgba(239, 68, 68, 0.08)'
+                                : 'var(--surface-elevated)',
+                            border: estaRealizada
+                              ? '1px solid rgba(16, 185, 129, 0.45)'
+                              : estaOmitida
+                                ? '1px solid rgba(239, 68, 68, 0.45)'
+                                : '1px solid rgba(255, 255, 255, 0.12)',
+                            borderRadius: '8px',
+                            padding: '0.85rem',
+                            boxShadow: estaRealizada
+                              ? '0 0 0 1px rgba(16, 185, 129, 0.2)'
+                              : estaOmitida
+                                ? '0 0 0 1px rgba(239, 68, 68, 0.2)'
+                                : 'none',
+                            transition: 'all 0.15s ease',
+                          }}
+                          data-testid={`sesion-ej-${ej.orden}-serie-${serie.ordinal}`}
+                        >
+                          <div className="list-header" style={{ marginBottom: 0 }}>
+                            <div className="profesor-title-row">
+                              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
+                                Serie #{serie.ordinal}
+                              </span>
+                              <span
+                                className={`status-pill ${
+                                  estaRealizada
+                                    ? 'pill-active'
+                                    : estaOmitida
+                                      ? 'pill-inactive'
+                                      : 'pill-info'
                                 }`}
-                                onClick={() =>
-                                  marcarSerieRealizada(
-                                    ej.id,
-                                    serie.ordinal,
-                                    ej.admiteCarga,
-                                    ej.cargaPrescritaKg,
-                                  )
-                                }
-                                data-testid={`btn-serie-realizada-${ej.orden}-${serie.ordinal}`}
+                                data-testid={`estado-serie-${ej.orden}-${serie.ordinal}`}
                               >
-                                Marcar realizada
-                              </button>
-                              <button
-                                type="button"
-                                className={`btn btn-sm ${
-                                  serie.estado === 'OMITIDA' ? 'btn-primary' : 'btn-outline'
-                                }`}
-                                onClick={() => marcarSerieOmitida(ej.id, serie.ordinal)}
-                                data-testid={`btn-serie-omitida-${ej.orden}-${serie.ordinal}`}
-                              >
-                                Omitir serie
-                              </button>
+                                {serie.estado}
+                              </span>
                             </div>
-                          )}
-                        </div>
 
-                        {serie.estado === 'REALIZADA' && (
-                          <div
-                            className="form-stack"
-                            style={{
-                              background: '#f8fafc',
-                              padding: '0.75rem',
-                              borderRadius: '8px',
-                            }}
-                          >
-                            {esEnCurso ? (
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  flexWrap: 'wrap',
-                                  gap: '1rem',
-                                  alignItems: 'flex-end',
-                                }}
-                              >
-                                <div className="form-field" style={{ minWidth: '220px' }}>
-                                  <label htmlFor={`cumplio-${ej.id}-${serie.ordinal}`}>
-                                    ¿Cumplió{' '}
-                                    {ej.modalidad === 'REPETICIONES'
-                                      ? `${ej.repeticionesPrescritas} repeticiones`
-                                      : `${ej.segundosPrescritos} segundos`}
-                                    ?
-                                  </label>
-                                  <select
-                                    id={`cumplio-${ej.id}-${serie.ordinal}`}
-                                    value={serie.cumplioObjetivo === false ? 'NO' : 'SI'}
-                                    onChange={(e) =>
-                                      cambiarCumplioObjetivoSerie(
-                                        ej.id,
-                                        serie.ordinal,
-                                        e.target.value === 'SI',
-                                      )
-                                    }
-                                    data-testid={`select-cumplio-${ej.orden}-${serie.ordinal}`}
+                            {esEnCurso && (
+                              <div className="form-actions" style={{ margin: 0, gap: '0.4rem' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  style={{
+                                    background: estaRealizada
+                                      ? '#10b981'
+                                      : 'rgba(16, 185, 129, 0.18)',
+                                    color: estaRealizada ? '#ffffff' : '#34d399',
+                                    border: estaRealizada
+                                      ? '1px solid #059669'
+                                      : '1px solid rgba(16, 185, 129, 0.55)',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    boxShadow: estaRealizada
+                                      ? '0 2px 4px rgba(16, 185, 129, 0.3)'
+                                      : 'none',
+                                  }}
+                                  onClick={() =>
+                                    marcarSerieRealizada(
+                                      ej.id,
+                                      serie.ordinal,
+                                      ej.admiteCarga,
+                                      ej.cargaPrescritaKg,
+                                    )
+                                  }
+                                  data-testid={`btn-serie-realizada-${ej.orden}-${serie.ordinal}`}
+                                  title={
+                                    estaRealizada
+                                      ? 'Serie completada en el checklist'
+                                      : 'Tildar serie como realizada en el checklist'
+                                  }
+                                >
+                                  {estaRealizada ? '✓ Realizada' : '☐ Tildar realizada'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  style={{
+                                    background: estaOmitida
+                                      ? '#ef4444'
+                                      : 'rgba(239, 68, 68, 0.12)',
+                                    color: estaOmitida ? '#ffffff' : '#fca5a5',
+                                    border: estaOmitida
+                                      ? '1px solid #dc2626'
+                                      : '1px solid rgba(239, 68, 68, 0.45)',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                  }}
+                                  onClick={() => marcarSerieOmitida(ej.id, serie.ordinal)}
+                                  data-testid={`btn-serie-omitida-${ej.orden}-${serie.ordinal}`}
+                                  title={estaOmitida ? 'Serie omitida' : 'Omitir serie'}
+                                >
+                                  {estaOmitida ? '✕ Omitida' : '✕ Omitir'}
+                                </button>
+                                {(estaRealizada || estaOmitida) && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline"
+                                    style={{
+                                      padding: '0.3rem 0.55rem',
+                                      fontSize: '0.75rem',
+                                      color: 'var(--text-muted)',
+                                      borderColor: 'rgba(255, 255, 255, 0.2)',
+                                    }}
+                                    onClick={() => desmarcarSerie(ej.id, serie.ordinal)}
+                                    data-testid={`btn-serie-desmarcar-${ej.orden}-${serie.ordinal}`}
+                                    title="Volver a estado pendiente"
                                   >
-                                    <option value="SI">Sí, alcanzó lo prescrito</option>
-                                    <option value="NO">No alcanzó lo prescrito</option>
-                                  </select>
-                                </div>
-
-                                {ej.admiteCarga ? (
-                                  <div className="form-field" style={{ minWidth: '180px' }}>
-                                    <label htmlFor={`carga-${ej.id}-${serie.ordinal}`}>
-                                      Carga utilizada (kg)
-                                    </label>
-                                    <input
-                                      id={`carga-${ej.id}-${serie.ordinal}`}
-                                      type="text"
-                                      inputMode="decimal"
-                                      placeholder="Ej: 60 o 62.5"
-                                      value={serie.cargaKgTexto}
-                                      onChange={(e) =>
-                                        cambiarCargaSerieTexto(ej.id, serie.ordinal, e.target.value)
-                                      }
-                                      data-testid={`input-carga-${ej.orden}-${serie.ordinal}`}
-                                    />
-                                  </div>
-                                ) : (
-                                  <span className="card-helper">
-                                    Sin carga externa (se registra 0 kg).
-                                  </span>
+                                    ↩ Desmarcar
+                                  </button>
                                 )}
                               </div>
-                            ) : (
-                              <p className="card-helper">
-                                Cumplimiento:{' '}
-                                <strong>
-                                  {serie.cumplioObjetivo
-                                    ? 'Sí cumplió el objetivo'
-                                    : 'No alcanzó el objetivo'}
-                                </strong>{' '}
-                                • Carga utilizada:{' '}
-                                <strong>
-                                  {serie.cargaKgTexto !== '' ? `${serie.cargaKgTexto} kg` : '0 kg'}
-                                </strong>
-                              </p>
                             )}
                           </div>
-                        )}
 
-                        {serie.estado === 'OMITIDA' && (
-                          <div
-                            className="form-stack"
-                            style={{
-                              background: '#fff1f2',
-                              padding: '0.75rem',
-                              borderRadius: '8px',
-                            }}
-                          >
-                            {esEnCurso ? (
-                              <div className="form-field">
-                                <label htmlFor={`motivo-${ej.id}-${serie.ordinal}`}>
-                                  Motivo de omisión (obligatorio, 1 a 500 caracteres)
-                                </label>
-                                <input
-                                  id={`motivo-${ej.id}-${serie.ordinal}`}
-                                  type="text"
-                                  maxLength={500}
-                                  placeholder="Ej: Molestia articular o máquina ocupada"
-                                  value={serie.motivoOmisionTexto}
-                                  onChange={(e) =>
-                                    cambiarMotivoOmisionSerie(ej.id, serie.ordinal, e.target.value)
-                                  }
-                                  data-testid={`input-motivo-omision-${ej.orden}-${serie.ordinal}`}
-                                />
-                              </div>
-                            ) : (
-                              <p className="card-helper">
-                                Motivo de omisión:{' '}
-                                <strong>{serie.motivoOmisionTexto || 'Sin motivo'}</strong>
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </li>
-                    ))}
+                          {serie.estado === 'REALIZADA' && (
+                            <div
+                              className="form-stack"
+                              style={{
+                                background: 'rgba(15, 23, 42, 0.6)',
+                                padding: '0.75rem',
+                                borderRadius: '8px',
+                                border: '1px solid rgba(16, 185, 129, 0.25)',
+                              }}
+                            >
+                              {esEnCurso ? (
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    flexWrap: 'wrap',
+                                    gap: '1rem',
+                                    alignItems: 'flex-end',
+                                  }}
+                                >
+                                  <div className="form-field" style={{ minWidth: '220px' }}>
+                                    <label htmlFor={`cumplio-${ej.id}-${serie.ordinal}`}>
+                                      ¿Cumplió{' '}
+                                      {ej.modalidad === 'REPETICIONES'
+                                        ? `${ej.repeticionesPrescritas} repeticiones`
+                                        : `${ej.segundosPrescritos} segundos`}
+                                      ?
+                                    </label>
+                                    <select
+                                      id={`cumplio-${ej.id}-${serie.ordinal}`}
+                                      value={serie.cumplioObjetivo === false ? 'NO' : 'SI'}
+                                      onChange={(e) =>
+                                        cambiarCumplioObjetivoSerie(
+                                          ej.id,
+                                          serie.ordinal,
+                                          e.target.value === 'SI',
+                                        )
+                                      }
+                                      data-testid={`select-cumplio-${ej.orden}-${serie.ordinal}`}
+                                    >
+                                      <option value="SI">Sí, alcanzó lo prescrito</option>
+                                      <option value="NO">No alcanzó lo prescrito</option>
+                                    </select>
+                                  </div>
+
+                                  {ej.admiteCarga ? (
+                                    <div className="form-field" style={{ minWidth: '180px' }}>
+                                      <label htmlFor={`carga-${ej.id}-${serie.ordinal}`}>
+                                        Carga utilizada (kg)
+                                      </label>
+                                      <input
+                                        id={`carga-${ej.id}-${serie.ordinal}`}
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="Ej: 60 o 62.5"
+                                        value={serie.cargaKgTexto}
+                                        onChange={(e) =>
+                                          cambiarCargaSerieTexto(ej.id, serie.ordinal, e.target.value)
+                                        }
+                                        data-testid={`input-carga-${ej.orden}-${serie.ordinal}`}
+                                      />
+                                    </div>
+                                  ) : (
+                                    <span className="card-helper">
+                                      Sin carga externa (se registra 0 kg).
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="card-helper">
+                                  Cumplimiento:{' '}
+                                  <strong>
+                                    {serie.cumplioObjetivo
+                                      ? 'Sí cumplió el objetivo'
+                                      : 'No alcanzó el objetivo'}
+                                  </strong>{' '}
+                                  • Carga utilizada:{' '}
+                                  <strong>
+                                    {serie.cargaKgTexto !== '' ? `${serie.cargaKgTexto} kg` : '0 kg'}
+                                  </strong>
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {serie.estado === 'OMITIDA' && (
+                            <div
+                              className="form-stack"
+                              style={{
+                                background: 'rgba(15, 23, 42, 0.6)',
+                                padding: '0.75rem',
+                                borderRadius: '8px',
+                                border: '1px solid rgba(239, 68, 68, 0.25)',
+                              }}
+                            >
+                              {esEnCurso ? (
+                                <div className="form-field">
+                                  <label htmlFor={`motivo-${ej.id}-${serie.ordinal}`}>
+                                    Motivo de omisión (obligatorio, 1 a 500 caracteres)
+                                  </label>
+                                  <input
+                                    id={`motivo-${ej.id}-${serie.ordinal}`}
+                                    type="text"
+                                    maxLength={500}
+                                    placeholder="Ej: Molestia articular o máquina ocupada"
+                                    value={serie.motivoOmisionTexto}
+                                    onChange={(e) =>
+                                      cambiarMotivoOmisionSerie(ej.id, serie.ordinal, e.target.value)
+                                    }
+                                    data-testid={`input-motivo-omision-${ej.orden}-${serie.ordinal}`}
+                                  />
+                                </div>
+                              ) : (
+                                <p className="card-helper">
+                                  Motivo de omisión:{' '}
+                                  <strong>{serie.motivoOmisionTexto || 'Sin motivo'}</strong>
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
 
@@ -1618,7 +1884,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
       {esEnCurso && (
         <div
           className="card form-stack"
-          style={{ background: '#f8fafc' }}
+          style={{
+            background: 'var(--surface-elevated)',
+            border: '1px solid rgba(255, 255, 255, 0.15)',
+          }}
           data-testid="acciones-sesion-en-curso"
         >
           <div className="form-actions">
@@ -1659,7 +1928,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
             <form
               onSubmit={manejarConfirmarCancelacion}
               className="card form-stack"
-              style={{ border: '1px solid #fca5a5', background: '#fff1f2' }}
+              style={{
+                border: '1px solid rgba(239, 68, 68, 0.5)',
+                background: 'rgba(239, 68, 68, 0.12)',
+              }}
               data-testid="modal-cancelar-sesion"
             >
               <h4>Confirmar cancelación del entrenamiento</h4>

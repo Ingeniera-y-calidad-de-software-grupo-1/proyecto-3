@@ -43,6 +43,33 @@ export class SesionEntrenamientoOrmEntity {
   @Column({ name: 'motivo_cancelacion', type: 'varchar', length: 500, nullable: true })
   public motivoCancelacion!: string | null;
 
+  @Column({ name: 'wellness_fatiga', type: 'int', nullable: true })
+  public wellnessFatiga!: number | null;
+
+  @Column({ name: 'wellness_calidad_sueno', type: 'int', nullable: true })
+  public wellnessCalidadSueno!: number | null;
+
+  @Column({ name: 'wellness_dolor_muscular', type: 'int', nullable: true })
+  public wellnessDolorMuscular!: number | null;
+
+  @Column({ name: 'wellness_nivel_estres', type: 'int', nullable: true })
+  public wellnessNivelEstres!: number | null;
+
+  @Column({ name: 'wellness_estado_animico', type: 'int', nullable: true })
+  public wellnessEstadoAnimico!: number | null;
+
+  @Column({ name: 'wellness_puntaje_total', type: 'int', nullable: true })
+  public wellnessPuntajeTotal!: number | null;
+
+  @Column({ name: 'wellness_promedio', type: 'decimal', precision: 4, scale: 2, nullable: true })
+  public wellnessPromedio!: number | null;
+
+  @Column({ name: 'wellness_nivel_alerta', type: 'varchar', length: 10, nullable: true })
+  public wellnessNivelAlerta!: string | null;
+
+  @Column({ name: 'wellness_registrada_en', type: 'datetime', precision: 6, nullable: true })
+  public wellnessRegistradaEn!: Date | null;
+
   @Column({ name: 'iniciada_en', type: 'datetime', precision: 6 })
   public iniciadaEn!: Date;
 

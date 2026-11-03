@@ -5,6 +5,7 @@ import { ModalidadPlan } from '../planes/modalidad-plan.enum';
 import { PlanEntrenamiento } from '../planes/plan-entrenamiento.entity';
 import { ClasificadorEjecucion } from './clasificador-ejecucion.service';
 import { EjercicioEnSesion } from './ejercicio-en-sesion.entity';
+import { EncuestaWellness } from './encuesta-wellness.vo';
 import { ErrorDominioSesion } from './errores-sesion';
 import { EstadoSerie, esEstadoSerieValido } from './estado-serie.enum';
 import { EstadoSesion, esEstadoSesionValido } from './estado-sesion.enum';
@@ -41,6 +42,7 @@ export interface PropiedadesSesionEntrenamiento {
   revision: number;
   ejercicios: EjercicioEnSesion[];
   motivoCancelacion: Motivo | null;
+  wellness?: EncuestaWellness | null;
   iniciadaEn: Date;
   actualizadaEn: Date;
   cerradaEn: Date | null;
@@ -64,6 +66,7 @@ export class SesionEntrenamiento {
   private _revision: number;
   private readonly _ejercicios: EjercicioEnSesion[];
   private _motivoCancelacion: Motivo | null;
+  private _wellness: EncuestaWellness | null;
   private readonly _iniciadaEn: Date;
   private _actualizadaEn: Date;
   private _cerradaEn: Date | null;
@@ -83,6 +86,7 @@ export class SesionEntrenamiento {
     this._revision = props.revision;
     this._ejercicios = props.ejercicios;
     this._motivoCancelacion = props.motivoCancelacion;
+    this._wellness = props.wellness ?? null;
     this._iniciadaEn = props.iniciadaEn;
     this._actualizadaEn = props.actualizadaEn;
     this._cerradaEn = props.cerradaEn;
@@ -94,6 +98,7 @@ export class SesionEntrenamiento {
     plan: PlanEntrenamiento;
     diaPlanId: string;
     semana?: number;
+    wellness?: EncuestaWellness | null;
     fechaActualArgentina: string;
     generarIdEjercicioEnSesion: () => string;
     fechaInicio?: Date;
@@ -205,6 +210,7 @@ export class SesionEntrenamiento {
         revision: 1,
         ejercicios: ejerciciosEnSesion,
         motivoCancelacion: null,
+        wellness: params.wellness ?? null,
         iniciadaEn: ahora,
         actualizadaEn: ahora,
         cerradaEn: null,
@@ -234,6 +240,7 @@ export class SesionEntrenamiento {
       revision: 1,
       ejercicios: ejerciciosEnSesion,
       motivoCancelacion: null,
+      wellness: params.wellness ?? null,
       iniciadaEn: ahora,
       actualizadaEn: ahora,
       cerradaEn: null,
@@ -458,6 +465,12 @@ export class SesionEntrenamiento {
       }
     }
 
+    if (this._wellness === null) {
+      faltantes.push(
+        'Falta completar la encuesta de bienestar (Wellness) previa al entrenamiento.',
+      );
+    }
+
     return faltantes;
   }
 
@@ -655,6 +668,21 @@ export class SesionEntrenamiento {
 
   public get motivoCancelacion(): Motivo | null {
     return this._motivoCancelacion;
+  }
+
+  public get wellness(): EncuestaWellness | null {
+    return this._wellness;
+  }
+
+  public registrarWellness(wellness: EncuestaWellness): void {
+    if (this._estado !== EstadoSesion.EN_CURSO) {
+      throw new ErrorDominioSesion(
+        'SESION_CERRADA_INMUTABLE',
+        'Solo se puede registrar la encuesta Wellness en una sesión en curso.',
+      );
+    }
+    this._wellness = wellness;
+    this._actualizadaEn = new Date();
   }
 
   public get iniciadaEn(): Date {

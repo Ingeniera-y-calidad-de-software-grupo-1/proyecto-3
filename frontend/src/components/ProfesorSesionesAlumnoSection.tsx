@@ -10,6 +10,7 @@ import {
   VistaDetalleSesionDto,
   VistaResumenSesionDto,
 } from '../services/api';
+import { EncuestaWellnessResumen } from './EncuestaWellnessCard';
 
 interface ProfesorSesionesAlumnoSectionProps {
   alumno: AlumnoPropioDto;
@@ -260,6 +261,9 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                       {s.estado === 'FINALIZADA'
                         ? ` • Semáforo: 🟢 ${s.resumenSemaforo.verdes} / 🟡 ${s.resumenSemaforo.amarillos} / 🔴 ${s.resumenSemaforo.rojos}`
                         : ''}
+                      {s.wellness
+                        ? ` • Wellness: ${s.wellness.promedio.toFixed(2)} (${s.wellness.nivelAlerta})`
+                        : ''}
                     </span>
                   </div>
                   <div className="profesor-actions">
@@ -370,6 +374,14 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                 <span className="summary-value">{sesionDetalle.motivoCancelacion}</span>
               </div>
             </div>
+          )}
+
+          {sesionDetalle.wellness && (
+            <EncuestaWellnessResumen
+              wellness={sesionDetalle.wellness}
+              titulo="Monitoreo Wellness del Alumno (Previo al Entrenamiento)"
+              dataTestId="profesor-sesion-wellness"
+            />
           )}
 
           <div className="form-stack">

@@ -7,15 +7,25 @@ import {
   construirVistaDetalleSesion,
 } from '../../../domain/sesiones/repositorio-sesion-entrenamiento.interface';
 import { SesionEntrenamiento } from '../../../domain/sesiones/sesion-entrenamiento.entity';
+import { EncuestaWellness } from '../../../domain/sesiones/encuesta-wellness.vo';
 import { GeneradorIdentidad } from '../../identidad/contratos/generador-identidad.interface';
 import { RelojSistema } from '../../identidad/contratos/reloj-sistema.interface';
 import { UnidadDeTrabajo } from '../../identidad/contratos/unidad-de-trabajo.interface';
+
+export interface EntradaWellnessComando {
+  fatiga: number;
+  calidadSueno: number;
+  dolorMuscular: number;
+  nivelEstres: number;
+  estadoAnimico: number;
+}
 
 export interface ComandoIniciarEntrenamiento {
   cuentaAlumnoAutenticadoId: string;
   planId: string;
   diaPlanId: string;
   semana?: number;
+  wellness?: EntradaWellnessComando;
 }
 
 export interface ResultadoIniciarEntrenamiento {
@@ -76,6 +86,19 @@ export class IniciarEntrenamientoUseCase {
       const sesionEnCursoExistente =
         await ctx.repositorioSesionEntrenamiento.buscarEnCursoPorAlumno(alumno.id);
       if (sesionEnCursoExistente) {
+        if (comando.wellness && !sesionEnCursoExistente.wellness) {
+          sesionEnCursoExistente.registrarWellness(
+            EncuestaWellness.crear({
+              fatiga: comando.wellness.fatiga,
+              calidadSueno: comando.wellness.calidadSueno,
+              dolorMuscular: comando.wellness.dolorMuscular,
+              nivelEstres: comando.wellness.nivelEstres,
+              estadoAnimico: comando.wellness.estadoAnimico,
+              registradaEn: this.relojSistema.ahora(),
+            }),
+          );
+          await ctx.repositorioSesionEntrenamiento.guardar(sesionEnCursoExistente);
+        }
         return {
           sesion: construirVistaDetalleSesion(sesionEnCursoExistente),
           retomada: true,
@@ -97,12 +120,25 @@ export class IniciarEntrenamientoUseCase {
       const instanteActual = this.relojSistema.ahora();
       const fechaActualArgentina = obtenerFechaLocalArgentina(instanteActual);
 
+      let encuestaWellness: EncuestaWellness | null = null;
+      if (comando.wellness) {
+        encuestaWellness = EncuestaWellness.crear({
+          fatiga: comando.wellness.fatiga,
+          calidadSueno: comando.wellness.calidadSueno,
+          dolorMuscular: comando.wellness.dolorMuscular,
+          nivelEstres: comando.wellness.nivelEstres,
+          estadoAnimico: comando.wellness.estadoAnimico,
+          registradaEn: instanteActual,
+        });
+      }
+
       const nuevaSesion = SesionEntrenamiento.iniciarDesdeDiaPlan({
         id: this.generadorId.generarUuid(),
         alumnoId: alumno.id,
         plan,
         diaPlanId: comando.diaPlanId,
         semana: comando.semana,
+        wellness: encuestaWellness,
         fechaActualArgentina,
         generarIdEjercicioEnSesion: () => this.generadorId.generarUuid(),
         fechaInicio: instanteActual,

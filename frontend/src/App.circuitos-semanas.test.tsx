@@ -631,6 +631,21 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
       /son indicaciones informativas/i,
     );
 
+    // Verificar checklist de la vuelta inicial y tildar serie como realizada
+    expect(screen.getByTestId('checklist-vuelta-E1-1')).toHaveTextContent(/Checklist vuelta: 0\/1 completados/i);
+    const btnRealizada11 = screen.getByTestId('btn-serie-realizada-1-1');
+    expect(btnRealizada11).toHaveTextContent(/Tildar realizada/i);
+
+    // Tildar serie 1 del ejercicio 1
+    await user.click(btnRealizada11);
+    expect(btnRealizada11).toHaveTextContent(/Realizada/i);
+    expect(screen.getByTestId('checklist-vuelta-E1-1')).toHaveTextContent(/Vuelta completada/i);
+
+    // Probar desmarcar serie del checklist y volver a tildar
+    await user.click(screen.getByTestId('btn-serie-desmarcar-1-1'));
+    expect(screen.getByTestId('estado-serie-1-1')).toHaveTextContent('PENDIENTE');
+    expect(screen.getByTestId('checklist-vuelta-E1-1')).toHaveTextContent(/Checklist vuelta: 0\/1 completados/i);
+
     // Registrar serie realizada para Ejercicio 1 (Sentadilla)
     await user.click(screen.getByTestId('btn-serie-realizada-1-1'));
     await user.click(screen.getByTestId('btn-serie-realizada-1-2'));

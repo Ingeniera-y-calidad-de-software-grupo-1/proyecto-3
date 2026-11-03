@@ -16,6 +16,7 @@ import { CancelarSesionUseCase } from '../../application/sesiones/casos-uso/canc
 import { FinalizarSesionUseCase } from '../../application/sesiones/casos-uso/finalizar-sesion.use-case';
 import { GuardarAvanceSesionUseCase } from '../../application/sesiones/casos-uso/guardar-avance-sesion.use-case';
 import { IniciarEntrenamientoUseCase } from '../../application/sesiones/casos-uso/iniciar-entrenamiento.use-case';
+import { RegistrarEncuestaWellnessUseCase } from '../../application/sesiones/casos-uso/registrar-encuesta-wellness.use-case';
 import { ListarMisSesionesAlumnoUseCase } from '../../application/sesiones/casos-uso/listar-mis-sesiones-alumno.use-case';
 import { ObtenerMiSesionAlumnoUseCase } from '../../application/sesiones/casos-uso/obtener-mi-sesion-alumno.use-case';
 import { ObtenerMiSesionEnCursoUseCase } from '../../application/sesiones/casos-uso/obtener-mi-sesion-en-curso.use-case';
@@ -25,10 +26,27 @@ import { ErrorIdentidadExceptionFilter } from '../identidad/error-identidad.filt
 import { RolesPermitidos } from '../identidad/roles-permitidos.decorator';
 import { RequestConSesion, SesionAutenticadaGuard } from '../identidad/sesion-autenticada.guard';
 
+export interface EntradaWellnessDto {
+  fatiga?: number;
+  calidadSueno?: number;
+  dolorMuscular?: number;
+  nivelEstres?: number;
+  estadoAnimico?: number;
+}
+
 export interface IniciarEntrenamientoBodyDto {
   planId?: string;
   diaPlanId?: string;
   semana?: number;
+  wellness?: EntradaWellnessDto;
+}
+
+export interface RegistrarWellnessBodyDto {
+  fatiga: number;
+  calidadSueno: number;
+  dolorMuscular: number;
+  nivelEstres: number;
+  estadoAnimico: number;
 }
 
 export interface GuardarAvanceSesionBodyDto {
@@ -60,6 +78,7 @@ export interface CancelarSesionBodyDto {
 export class MisSesionesAlumnoController {
   constructor(
     private readonly iniciarEntrenamientoUseCase: IniciarEntrenamientoUseCase,
+    private readonly registrarEncuestaWellnessUseCase: RegistrarEncuestaWellnessUseCase,
     private readonly obtenerMiSesionEnCursoUseCase: ObtenerMiSesionEnCursoUseCase,
     private readonly guardarAvanceSesionUseCase: GuardarAvanceSesionUseCase,
     private readonly finalizarSesionUseCase: FinalizarSesionUseCase,
@@ -72,12 +91,49 @@ export class MisSesionesAlumnoController {
   @HttpCode(HttpStatus.OK)
   public async iniciar(@Body() body: IniciarEntrenamientoBodyDto, @Req() req: RequestConSesion) {
     const cuentaAlumnoId = req.sesionActiva!.cuenta.id;
+    const wellness =
+      body?.wellness &&
+      typeof body.wellness.fatiga === 'number' &&
+      typeof body.wellness.calidadSueno === 'number' &&
+      typeof body.wellness.dolorMuscular === 'number' &&
+      typeof body.wellness.nivelEstres === 'number' &&
+      typeof body.wellness.estadoAnimico === 'number'
+        ? {
+            fatiga: body.wellness.fatiga,
+            calidadSueno: body.wellness.calidadSueno,
+            dolorMuscular: body.wellness.dolorMuscular,
+            nivelEstres: body.wellness.nivelEstres,
+            estadoAnimico: body.wellness.estadoAnimico,
+          }
+        : undefined;
+
     return this.iniciarEntrenamientoUseCase.ejecutar({
       cuentaAlumnoAutenticadoId: cuentaAlumnoId,
       planId: body?.planId ?? '',
       diaPlanId: body?.diaPlanId ?? '',
       semana: body?.semana,
+      wellness,
     });
+  }
+
+  @Post(':sesionId/wellness')
+  @HttpCode(HttpStatus.OK)
+  public async registrarWellness(
+    @Param('sesionId') sesionId: string,
+    @Body() body: RegistrarWellnessBodyDto,
+    @Req() req: RequestConSesion,
+  ) {
+    const cuentaAlumnoId = req.sesionActiva!.cuenta.id;
+    const sesion = await this.registrarEncuestaWellnessUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: cuentaAlumnoId,
+      sesionId,
+      fatiga: Number(body?.fatiga),
+      calidadSueno: Number(body?.calidadSueno),
+      dolorMuscular: Number(body?.dolorMuscular),
+      nivelEstres: Number(body?.nivelEstres),
+      estadoAnimico: Number(body?.estadoAnimico),
+    });
+    return { sesion };
   }
 
   @Get('en-curso')

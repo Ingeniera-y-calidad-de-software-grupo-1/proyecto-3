@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   apiEvolucion,
+  apiIdentidad,
   apiMediciones,
   ConvencionCarga,
   EjercicioEvolucionDto,
@@ -8,7 +9,9 @@ import {
   PuntoEvolucionCargaDto,
   RespuestaEvolucionCargasDto,
   VistaAlumnoProfesor,
+  VistaResumenSesionDto,
 } from '../services/api';
+import { formatearNivelAlerta } from './EncuestaWellnessCard';
 
 interface ProfesorSeguimientoAlumnoSectionProps {
   alumno: VistaAlumnoProfesor;
@@ -32,7 +35,11 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
   alumno,
   onVolver,
 }) => {
-  const [subpestaña, setSubpestaña] = useState<'peso' | 'cargas'>('peso');
+  const [subpestaña, setSubpestaña] = useState<'peso' | 'cargas' | 'wellness'>('peso');
+
+  // Estado Wellness
+  const [sesionesWellness, setSesionesWellness] = useState<VistaResumenSesionDto[]>([]);
+  const [cargandoWellness, setCargandoWellness] = useState<boolean>(false);
 
   // Estado Peso
   const [mediciones, setMediciones] = useState<MedicionCorporalDto[]>([]);
@@ -112,6 +119,24 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
     },
     [alumno.id],
   );
+
+  const cargarSesionesWellness = useCallback(async () => {
+    setCargandoWellness(true);
+    setErrorGlobal(null);
+    try {
+      const res = await apiIdentidad.listarSesionesAlumnoProfesor(alumno.id, 1);
+      const conWellness = res.items.filter(
+        (item) => item.wellness !== null && item.wellness !== undefined,
+      );
+      setSesionesWellness(conWellness);
+    } catch (err) {
+      setErrorGlobal(
+        err instanceof Error ? err.message : 'Error al cargar historial de bienestar.',
+      );
+    } finally {
+      setCargandoWellness(false);
+    }
+  }, [alumno.id]);
 
   useEffect(() => {
     cargarMediciones();
@@ -250,6 +275,17 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
           data-testid="tab-profesor-cargas"
         >
           Evolución de cargas
+        </button>
+        <button
+          type="button"
+          className={`btn ${subpestaña === 'wellness' ? 'btn-primary' : 'btn-outline'} btn-sm`}
+          onClick={() => {
+            setSubpestaña('wellness');
+            cargarSesionesWellness();
+          }}
+          data-testid="tab-profesor-wellness"
+        >
+          Bienestar / Wellness
         </button>
       </div>
 
@@ -623,6 +659,153 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
               )}
             </div>
           ) : null}
+        </div>
+      )}
+
+      {/* VISTA 3: BIENESTAR / WELLNESS (MCLEAN ET AL. 2010) */}
+      {subpestaña === 'wellness' && (
+        <div data-testid="profesor-seguimiento-wellness-section">
+          {cargandoWellness ? (
+            <p className="empty-state">Cargando registros de bienestar...</p>
+          ) : sesionesWellness.length === 0 ? (
+            <div className="card empty-state" data-testid="wellness-sin-registros">
+              <p>El alumno aún no ha completado encuestas Wellness previas a sus entrenamientos.</p>
+            </div>
+          ) : (
+            <div className="form-stack">
+              {/* Tarjetas resumen de bienestar */}
+              {(() => {
+                const promedioTotal = Number(
+                  (
+                    sesionesWellness.reduce((acc, s) => acc + (s.wellness?.promedio ?? 0), 0) /
+                    sesionesWellness.length
+                  ).toFixed(2),
+                );
+                const ultimo = sesionesWellness[0]?.wellness;
+                const alertaUltimo = ultimo ? formatearNivelAlerta(ultimo.nivelAlerta) : null;
+
+                return (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                      gap: '1rem',
+                      marginBottom: '1rem',
+                    }}
+                  >
+                    <div className="card" style={{ padding: '1rem' }}>
+                      <span className="card-helper">Total de entrenamientos monitoreados</span>
+                      <h3 style={{ margin: '0.25rem 0 0 0', color: '#1e293b' }}>
+                        {sesionesWellness.length} registro(s)
+                      </h3>
+                    </div>
+
+                    <div className="card" style={{ padding: '1rem' }}>
+                      <span className="card-helper">Promedio histórico de bienestar</span>
+                      <h3 style={{ margin: '0.25rem 0 0 0', color: '#1e293b' }}>
+                        {promedioTotal.toFixed(2)} / 5.00
+                      </h3>
+                    </div>
+
+                    {alertaUltimo && ultimo && (
+                      <div
+                        className="card"
+                        style={{
+                          padding: '1rem',
+                          backgroundColor: alertaUltimo.bgColor,
+                          borderColor: alertaUltimo.color,
+                        }}
+                      >
+                        <span className="card-helper">
+                          Último estado ({ultimo.promedio.toFixed(2)} / 5)
+                        </span>
+                        <h3 style={{ margin: '0.25rem 0 0 0', color: alertaUltimo.color }}>
+                          {alertaUltimo.icono} {alertaUltimo.etiqueta}
+                        </h3>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Tabla detallada de encuestas Wellness */}
+              <div className="card" style={{ overflowX: 'auto' }}>
+                <h3>Historial de Monitoreo Wellness</h3>
+                <p className="card-helper">
+                  Resultados del cuestionario de 5 dimensiones completado por el alumno antes de
+                  cada entrenamiento.
+                </p>
+
+                <table
+                  className="data-table"
+                  style={{ width: '100%' }}
+                  data-testid="tabla-wellness-profesor"
+                >
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Sesión</th>
+                      <th>Fatiga</th>
+                      <th>Sueño</th>
+                      <th>Dolor</th>
+                      <th>Estrés</th>
+                      <th>Ánimo</th>
+                      <th>Promedio</th>
+                      <th>Semáforo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sesionesWellness.map((s) => {
+                      const w = s.wellness!;
+                      const alerta = formatearNivelAlerta(w.nivelAlerta);
+                      return (
+                        <tr key={s.id} data-testid={`fila-wellness-${s.id}`}>
+                          <td>{new Date(w.registradaEn).toLocaleString('es-AR')}</td>
+                          <td>
+                            <strong>{s.nombreDia}</strong>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                              {s.nombrePlan}
+                            </div>
+                          </td>
+                          <td title={w.fatigaTexto}>
+                            <strong>{w.fatiga}</strong> ({w.fatigaTexto})
+                          </td>
+                          <td title={w.calidadSuenoTexto}>
+                            <strong>{w.calidadSueno}</strong> ({w.calidadSuenoTexto})
+                          </td>
+                          <td title={w.dolorMuscularTexto}>
+                            <strong>{w.dolorMuscular}</strong> ({w.dolorMuscularTexto})
+                          </td>
+                          <td title={w.nivelEstresTexto}>
+                            <strong>{w.nivelEstres}</strong> ({w.nivelEstresTexto})
+                          </td>
+                          <td title={w.estadoAnimicoTexto}>
+                            <strong>{w.estadoAnimico}</strong> ({w.estadoAnimicoTexto})
+                          </td>
+                          <td>
+                            <strong>{w.promedio.toFixed(2)}</strong> / 5
+                          </td>
+                          <td>
+                            <span
+                              className="status-pill"
+                              style={{
+                                backgroundColor: alerta.bgColor,
+                                color: alerta.color,
+                                border: `1px solid ${alerta.color}`,
+                                fontWeight: 700,
+                              }}
+                            >
+                              {alerta.icono} {w.nivelAlerta}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -11,7 +11,9 @@ export type CodigoErrorSesion =
   | 'SESION_CERRADA_INMUTABLE'
   | 'CONFLICTO_REVISION_SESION'
   | 'FINALIZACION_SESION_INVALIDA'
-  | 'ALUMNO_NO_ACTIVO_PARA_SESION';
+  | 'ALUMNO_NO_ACTIVO_PARA_SESION'
+  | 'PUNTAJE_WELLNESS_INVALIDO'
+  | 'ENCUESTA_WELLNESS_INVALIDA';
 
 export class ErrorDominioSesion extends Error {
   public readonly codigo: CodigoErrorSesion;
