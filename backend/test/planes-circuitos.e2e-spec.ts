@@ -977,4 +977,282 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
     expect(resIniciarLegado.body.sesion.ejercicios[0].segundosPrescritos).toBe(30);
     expect(resIniciarLegado.body.sesion.ejercicios[0].bloque).toBeNull();
   });
+
+  it('persistencia y transición de borrador: INDIVIDUAL a CIRCUITO_SEMANAL, preservación de cargas e IDs, borrador incompleto sin pérdida y validación al publicar', async () => {
+    const hoyArgentina = obtenerFechaLocalArgentina(new Date());
+
+    const adminAuth = await autenticarEnServidor(app, 'admin@gimnasio.local', 'Admin1234!');
+
+    const sufijo = Math.random().toString(36).substring(2, 7);
+    const resProfesor = await request(app.getHttpServer())
+      .post('/api/profesores')
+      .set('Cookie', adminAuth.cookies)
+      .set('X-CSRF-Token', adminAuth.csrfToken)
+      .send({
+        nombre: `Profesor Transición ${sufijo}`,
+        correo: `proftrans_${sufijo}@gimnasio.local`,
+        contrasenaInicial: 'ProfTrans1234!',
+      })
+      .expect(201);
+    expect(resProfesor.body.profesor.id).toBeDefined();
+    const profesorAuth = await autenticarEnServidor(
+      app,
+      `proftrans_${sufijo}@gimnasio.local`,
+      'ProfTrans1234!',
+    );
+
+    const resAlumno = await request(app.getHttpServer())
+      .post('/api/alumnos')
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        nombre: `Alumno Transición ${sufijo}`,
+        correo: `alutrans_${sufijo}@gimnasio.local`,
+        contrasenaInicial: 'AluTrans1234!',
+        telefono: '1199887766',
+      })
+      .expect(201);
+    const alumnoId = resAlumno.body.alumno.id;
+
+    // Crear 6 ejercicios que admiten carga
+    const idsEjercicios: string[] = [];
+    for (let i = 1; i <= 6; i += 1) {
+      const resEj = await request(app.getHttpServer())
+        .post('/api/ejercicios')
+        .set('Cookie', profesorAuth.cookies)
+        .set('X-CSRF-Token', profesorAuth.csrfToken)
+        .send({
+          nombre: `Ejercicio Test Transición ${i} ${sufijo}`,
+          grupoMuscular: 'Pecho',
+          modalidad: 'REPETICIONES',
+          admiteCarga: true,
+          convencionCarga: 'TOTAL',
+          indicaciones: 'Indicaciones técnicas.',
+        })
+        .expect(201);
+      idsEjercicios.push(resEj.body.ejercicio.id);
+    }
+
+    // A. Crear un borrador en modalidad INDIVIDUAL con los 6 ejercicios
+    const resBorradorInd = await request(app.getHttpServer())
+      .post(`/api/alumnos/${alumnoId}/planes`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        nombre: 'Plan Inicial Individual',
+        modalidad: 'INDIVIDUAL',
+        semanas: 2,
+        fechaInicioPropuesta: hoyArgentina,
+        dias: [
+          {
+            id: 'dia-trans-1',
+            ocurrencias: idsEjercicios.map((ejId, idx) => ({
+              id: `oc-trans-${idx + 1}`,
+              ejercicioId: ejId,
+              cantidadSeries: 3,
+              repeticionesPrescritas: 10,
+              descansoSegundos: 60,
+              cargaKg: 20 + idx * 5,
+            })),
+          },
+        ],
+      })
+      .expect(201);
+
+    const planId = resBorradorInd.body.plan.id;
+    expect(resBorradorInd.body.plan.modalidad).toBe('INDIVIDUAL');
+    expect(resBorradorInd.body.plan.revision).toBe(1);
+
+    // D. Verificar que si se guarda como INDIVIDUAL, permanece como INDIVIDUAL
+    const resGuardarInd = await request(app.getHttpServer())
+      .put(`/api/planes/${planId}`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        revisionEsperada: 1,
+        modalidad: 'INDIVIDUAL',
+        nombre: 'Plan Inicial Individual Modificado',
+        semanas: 2,
+        dias: [
+          {
+            id: 'dia-trans-1',
+            ocurrencias: idsEjercicios.map((ejId, idx) => ({
+              id: `oc-trans-${idx + 1}`,
+              ejercicioId: ejId,
+              cantidadSeries: 4,
+              repeticionesPrescritas: 12,
+              descansoSegundos: 90,
+              cargaKg: 22 + idx * 5,
+            })),
+          },
+        ],
+      })
+      .expect(200);
+
+    expect(resGuardarInd.body.plan.modalidad).toBe('INDIVIDUAL');
+    expect(resGuardarInd.body.plan.revision).toBe(2);
+
+    // A (continuación): Pasar explícitamente a CIRCUITO_SEMANAL, asignando 3 ejercicios a E1 y 3 a E2
+    const resCambioCircuito = await request(app.getHttpServer())
+      .put(`/api/planes/${planId}`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        revisionEsperada: 2,
+        modalidad: 'CIRCUITO_SEMANAL',
+        nombre: 'Plan Convertido a Circuito',
+        semanas: 2,
+        dias: [
+          {
+            id: 'dia-trans-1',
+            ocurrencias: idsEjercicios.map((ejId, idx) => ({
+              id: `oc-trans-${idx + 1}`,
+              ejercicioId: ejId,
+              bloque: idx < 3 ? 'E1' : 'E2',
+              cargaKg: 25 + idx * 5,
+            })),
+          },
+        ],
+        configuracionEstructuras: [
+          {
+            estructura: 'E1',
+            micropausaSegundos: 30,
+            macropausaSegundos: 120,
+            semanas: [
+              { semana: 1, vueltas: 4, repeticiones: 10, rirObjetivo: 2 },
+              { semana: 2, vueltas: 4, repeticiones: 8, rirObjetivo: 1 },
+            ],
+          },
+          {
+            estructura: 'E2',
+            micropausaSegundos: 20,
+            macropausaSegundos: 90,
+            semanas: [
+              { semana: 1, vueltas: 3, repeticiones: 12, rirObjetivo: 2 },
+              { semana: 2, vueltas: 3, repeticiones: 10, rirObjetivo: 1 },
+            ],
+          },
+        ],
+      })
+      .expect(200);
+
+    expect(resCambioCircuito.body.plan.modalidad).toBe('CIRCUITO_SEMANAL');
+    expect(resCambioCircuito.body.plan.revision).toBe(3);
+
+    // Recuperar por GET desde MySQL y verificar persistencia completa
+    const resGetMysql = await request(app.getHttpServer())
+      .get(`/api/planes/${planId}`)
+      .set('Cookie', profesorAuth.cookies)
+      .expect(200);
+
+    const planMysql = resGetMysql.body.plan;
+    expect(planMysql.modalidad).toBe('CIRCUITO_SEMANAL');
+    expect(planMysql.revision).toBe(3);
+    expect(planMysql.dias[0].ocurrencias).toHaveLength(6);
+
+    // Verificar conservación de IDs de ocurrencia y cargas objetivo
+    for (let idx = 0; idx < 6; idx += 1) {
+      const oc = planMysql.dias[0].ocurrencias[idx];
+      expect(oc.id).toBe(`oc-trans-${idx + 1}`);
+      expect(oc.ejercicioId).toBe(idsEjercicios[idx]);
+      expect(oc.bloque).toBe(idx < 3 ? 'E1' : 'E2');
+      expect(oc.cargaKg).toBe(25 + idx * 5);
+      // Las series individuales deben estar nulas en CIRCUITO_SEMANAL
+      expect(oc.cantidadSeries).toBeNull();
+      expect(oc.repeticionesPrescritas).toBeNull();
+      expect(oc.descansoSegundos).toBeNull();
+    }
+
+    // Verificar persistencia de configuración de estructuras en MySQL
+    const cfgE1 = planMysql.configuracionEstructuras.find(
+      (c: { estructura: string }) => c.estructura === 'E1',
+    );
+    expect(cfgE1).toBeDefined();
+    expect(cfgE1.micropausaSegundos).toBe(30);
+    expect(cfgE1.macropausaSegundos).toBe(120);
+    expect(cfgE1.semanas[0].vueltas).toBe(4);
+    expect(cfgE1.semanas[0].repeticiones).toBe(10);
+    expect(cfgE1.semanas[0].rirObjetivo).toBe(2);
+
+    const cfgE2 = planMysql.configuracionEstructuras.find(
+      (c: { estructura: string }) => c.estructura === 'E2',
+    );
+    expect(cfgE2).toBeDefined();
+    expect(cfgE2.micropausaSegundos).toBe(20);
+    expect(cfgE2.macropausaSegundos).toBe(90);
+
+    // Intento de revertir a INDIVIDUAL debe fallar con 400 MODALIDAD_PLAN_INVALIDA
+    const resRevertir = await request(app.getHttpServer())
+      .put(`/api/planes/${planId}`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        revisionEsperada: 3,
+        modalidad: 'INDIVIDUAL',
+      })
+      .expect(400);
+    expect(resRevertir.body.codigo).toBe('MODALIDAD_PLAN_INVALIDA');
+
+    // B. Borrador incompleto en CIRCUITO_SEMANAL
+    const resBorradorIncompleto = await request(app.getHttpServer())
+      .post(`/api/alumnos/${alumnoId}/planes`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        nombre: 'Plan Incompleto',
+        objetivoEntrenamiento: 'Objetivo de prueba de prescripción incompleta',
+        modalidad: 'CIRCUITO_SEMANAL',
+        semanas: 2,
+        fechaInicioPropuesta: hoyArgentina,
+        dias: [
+          {
+            id: 'dia-inc-1',
+            ocurrencias: [
+              {
+                id: 'oc-inc-1',
+                ejercicioId: idsEjercicios[0],
+                bloque: 'E1',
+                cargaKg: 50,
+              },
+            ],
+          },
+        ],
+        configuracionEstructuras: [
+          {
+            estructura: 'E1',
+            micropausaSegundos: 30,
+            macropausaSegundos: 60,
+            semanas: [
+              // Semana 1 sin vueltas ni repeticiones
+              { semana: 1, vueltas: null, repeticiones: null },
+            ],
+          },
+        ],
+      })
+      .expect(201);
+
+    const planIncId = resBorradorIncompleto.body.plan.id;
+
+    // Recargar desde MySQL y verificar que guardó sin perder modalidad
+    const resGetInc = await request(app.getHttpServer())
+      .get(`/api/planes/${planIncId}`)
+      .set('Cookie', profesorAuth.cookies)
+      .expect(200);
+
+    expect(resGetInc.body.plan.modalidad).toBe('CIRCUITO_SEMANAL');
+    expect(resGetInc.body.plan.dias[0].ocurrencias[0].bloque).toBe('E1');
+
+    // Intento de publicar debe rechazarse con PRESCRIPCION_INCOMPLETA
+    const resPublicarInc = await request(app.getHttpServer())
+      .post(`/api/planes/${planIncId}/publicar`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        revisionEsperada: 1,
+        fechaInicio: hoyArgentina,
+        semanas: 2,
+      })
+      .expect(400);
+    expect(resPublicarInc.body.codigo).toBe('PRESCRIPCION_INCOMPLETA');
+  });
 });

@@ -657,4 +657,244 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
     });
     expect(screen.getByTestId('sesion-conteo-semaforo')).toHaveTextContent(/Verde: 2/i);
   });
+
+  it('permite cambiar modalidad a CIRCUITO_SEMANAL, oculta inputs individuales, preserva cambios si falla el guardado y bloquea revertir', async () => {
+    const alumno = {
+      id: 'alu-1',
+      nombre: 'Pablo Alumno',
+      correo: 'pablo@gimnasio.local',
+      estado: 'ACTIVA' as const,
+      creadoEn: '2026-06-01T10:00:00.000Z',
+    };
+
+    const catalogoEjercicios = [
+      {
+        id: 'ej-1',
+        nombre: 'Sentadilla con barra',
+        grupoMuscular: 'Piernas',
+        modalidad: 'REPETICIONES',
+        admiteCarga: true,
+        convencionCarga: 'TOTAL',
+        indicaciones: 'Pies al ancho de hombros.',
+        activo: true,
+        creadoEn: '2026-06-01T10:00:00.000Z',
+      },
+    ];
+
+    let planServidor: Record<string, unknown> = {
+      id: 'plan-legado-1',
+      alumnoId: 'alu-1',
+      autorId: 'prof-1',
+      autorNombre: 'Profesor Carlos',
+      estado: 'BORRADOR',
+      modalidad: 'INDIVIDUAL',
+      nombre: 'Plan Legado',
+      objetivoEntrenamiento: 'Objetivo tradicional',
+      preparacionFisica: 'Calentamiento general',
+      fechaInicio: '2026-11-01',
+      fechaFin: null,
+      semanas: 2,
+      condicionVigencia: null,
+      revision: 1,
+      cantidadDias: 1,
+      publicadoEn: null,
+      dias: [
+        {
+          id: 'dia-1',
+          orden: 1,
+          etiqueta: 'Día 1',
+          ocurrencias: [
+            {
+              id: 'oc-1',
+              ejercicioId: 'ej-1',
+              orden: 1,
+              nombreEjercicio: 'Sentadilla con barra',
+              grupoMuscular: 'Piernas',
+              modalidad: 'REPETICIONES',
+              admiteCarga: true,
+              convencionCarga: 'TOTAL',
+              indicaciones: 'Pies al ancho de hombros.',
+              videoId: null,
+              videoUrlEmbed: null,
+              videoUrlExterna: null,
+              ejercicioActivoEnCatalogo: true,
+              bloque: null,
+              cantidadSeries: 3,
+              repeticionesPrescritas: 10,
+              segundosPrescritos: null,
+              descansoSegundos: 60,
+              cargaKg: 50,
+            },
+          ],
+        },
+      ],
+      configuracionEstructuras: undefined,
+    };
+
+    let simularFalloGuardado = false;
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const metodo = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.endsWith('/api/auth/csrf')) {
+        return respuestaJson(200, { csrfToken: 'csrf-prof-1' });
+      }
+
+      if (url.endsWith('/api/auth/me')) {
+        return respuestaJson(200, {
+          cuenta: {
+            id: 'cta-prof-1',
+            correo: 'profesor@gimnasio.local',
+            rol: 'PROFESOR',
+            estado: 'ACTIVA',
+          },
+          profesor: {
+            id: 'prof-1',
+            nombre: 'Profesor Carlos',
+            correo: 'profesor@gimnasio.local',
+          },
+          csrfToken: 'csrf-prof-1',
+        });
+      }
+
+      if (url.endsWith('/api/alumnos') && metodo === 'GET') {
+        return respuestaJson(200, { alumnos: [alumno] });
+      }
+
+      if (url.includes('/api/ejercicios') && metodo === 'GET') {
+        return respuestaJson(200, {
+          ejercicios: catalogoEjercicios,
+          gruposMusculares: ['Piernas'],
+        });
+      }
+
+      if (url.endsWith('/api/alumnos/alu-1/planes') && metodo === 'GET') {
+        return respuestaJson(200, {
+          planes: [planServidor],
+          fechaActualArgentina: '2026-11-01',
+        });
+      }
+
+      if (url.includes('/api/planes/plan-legado-1') && metodo === 'GET') {
+        return respuestaJson(200, { plan: planServidor });
+      }
+
+      if (url.includes('/api/planes/plan-legado-1') && metodo === 'PUT') {
+        if (simularFalloGuardado) {
+          return respuestaJson(500, {
+            codigo: 'ERROR_SERVIDOR',
+            mensaje: 'Fallo de red simulado al guardar',
+          });
+        }
+
+        const payload = JSON.parse(init?.body as string);
+        planServidor = {
+          ...planServidor,
+          ...payload,
+          revision: (planServidor.revision as number) + 1,
+        };
+        return respuestaJson(200, { plan: planServidor });
+      }
+
+      return respuestaJson(404, { codigo: 'NO_ENCONTRADO', mensaje: 'Ruta no encontrada' });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+
+    const user = userEvent.setup();
+
+    // Iniciar desde Mis Alumnos
+    await waitFor(() => {
+      expect(screen.getByTestId('profesor-home')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByTestId('ver-planes-alumno-alu-1'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profesor-planes-alumno-section')).toBeInTheDocument();
+    });
+
+    // Abrir borrador
+    await user.click(screen.getByTestId('abrir-plan-plan-legado-1'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('editor-borrador-plan')).toBeInTheDocument();
+    });
+
+    // 1. Verificar estado inicial en INDIVIDUAL
+    expect(screen.getByTestId('select-plan-modalidad')).toHaveValue('INDIVIDUAL');
+    expect(screen.getByTestId('input-series-1-1')).toHaveValue('3');
+    expect(screen.getByTestId('input-reps-1-1')).toHaveValue('10');
+    expect(screen.getByTestId('input-descanso-1-1')).toHaveValue('60');
+    expect(screen.getByTestId('input-carga-1-1')).toHaveValue('50');
+    expect(screen.queryByTestId('matriz-prescripcion-semanal')).not.toBeInTheDocument();
+
+    // 2. Cambiar a CIRCUITO_SEMANAL
+    await user.selectOptions(screen.getByTestId('select-plan-modalidad'), 'CIRCUITO_SEMANAL');
+
+    // Los inputs de series, reps y descanso deben desaparecer
+    expect(screen.queryByTestId('input-series-1-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('input-reps-1-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('input-descanso-1-1')).not.toBeInTheDocument();
+
+    // Aparecen la matriz semanal y el selector de semana
+    expect(screen.getByTestId('matriz-prescripcion-semanal')).toBeInTheDocument();
+    expect(screen.getByTestId('selector-semana-vista-previa')).toBeInTheDocument();
+    expect(screen.getByTestId('select-bloque-ocurrencia-1-1')).toHaveValue('E1');
+
+    // Inicialmente no hay prescripción configurada para E1
+    expect(screen.getByTestId('prescripcion-pendiente-1-1')).toHaveTextContent(
+      /Pendiente de configurar/i,
+    );
+
+    // 3. Configurar E1 en la matriz semanal
+    await user.type(screen.getByTestId('input-vueltas-E1-1'), '4');
+    await user.type(screen.getByTestId('input-reps-E1-1'), '12');
+    await user.type(screen.getByTestId('input-rir-E1-1'), '2');
+    await user.type(screen.getByTestId('input-micropausa-E1'), '30');
+
+    // La fila de la planilla refleja inmediatamente la prescripción heredada
+    expect(screen.getByTestId('prescripcion-heredada-1-1')).toHaveTextContent(
+      /4 vueltas × 12 reps \(RIR 2\)/i,
+    );
+
+    // Modificar carga objetivo a 55 kg
+    await user.clear(screen.getByTestId('input-carga-1-1'));
+    await user.type(screen.getByTestId('input-carga-1-1'), '55');
+
+    // 4. Probar que si falla el guardado, se conservan los cambios locales y no se muestra "Guardado"
+    simularFalloGuardado = true;
+    await user.click(screen.getByTestId('guardar-borrador-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('planes-profesor-feedback')).toHaveTextContent(
+        /Fallo de red simulado al guardar/i,
+      );
+    });
+
+    expect(screen.queryByText(/Borrador guardado correctamente/i)).not.toBeInTheDocument();
+
+    // Los cambios locales deben permanecer intactos
+    expect(screen.getByTestId('input-carga-1-1')).toHaveValue('55');
+    expect(screen.getByTestId('input-vueltas-E1-1')).toHaveValue('4');
+    expect(screen.getByTestId('select-plan-modalidad')).toHaveValue('CIRCUITO_SEMANAL');
+
+    // 5. Guardado exitoso
+    simularFalloGuardado = false;
+    await user.click(screen.getByTestId('guardar-borrador-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('planes-profesor-feedback')).toHaveTextContent(
+        /Borrador guardado correctamente \(revisión #2\)/i,
+      );
+    });
+
+    // 6. Verificar que la opción de revertir a INDIVIDUAL está deshabilitada
+    const opcionIndividual = screen.getByRole('option', {
+      name: /Series individuales/i,
+    }) as HTMLOptionElement;
+    expect(opcionIndividual.disabled).toBe(true);
+  });
 });

@@ -4,6 +4,7 @@ import { RolCuenta } from '../../../domain/identidad/rol-cuenta.enum';
 import { EntradaConfiguracionEstructura } from '../../../domain/planes/configuracion-estructura.vo';
 import { ErrorDominioPlan } from '../../../domain/planes/errores-plan';
 import { obtenerFechaLocalArgentina } from '../../../domain/planes/fecha-argentina.util';
+import { ModalidadPlan } from '../../../domain/planes/modalidad-plan.enum';
 import { EntradaDiaBorrador } from '../../../domain/planes/plan-entrenamiento.entity';
 import { VistaDetallePlan } from '../../../domain/planes/repositorio-plan.interface';
 import { GeneradorIdentidad } from '../../identidad/contratos/generador-identidad.interface';
@@ -15,6 +16,7 @@ export interface ComandoGuardarBorradorPlan {
   profesorAutenticadoId: string;
   planId: string;
   revisionEsperada: number;
+  modalidad?: ModalidadPlan;
   nombre?: string | null;
   objetivoEntrenamiento?: string | null;
   preparacionFisica?: string | null;
@@ -151,6 +153,7 @@ export class GuardarBorradorPlanUseCase {
 
       plan.actualizarBorrador({
         revisionEsperada: comando.revisionEsperada,
+        modalidad: comando.modalidad,
         nombre: comando.nombre,
         objetivoEntrenamiento: comando.objetivoEntrenamiento,
         preparacionFisica: comando.preparacionFisica,

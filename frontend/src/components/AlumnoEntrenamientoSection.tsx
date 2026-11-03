@@ -103,32 +103,32 @@ function formatearPercepcion(percepcion: PercepcionEsfuerzo | null): string {
 function estilosBadgeSemaforo(color: ColorSemaforo | null): React.CSSProperties {
   if (color === 'VERDE') {
     return {
-      backgroundColor: 'rgba(16, 185, 129, 0.18)',
-      color: '#34d399',
-      border: '1px solid rgba(16, 185, 129, 0.45)',
+      backgroundColor: '#dcfce7',
+      color: '#166534',
+      border: '1px solid #86efac',
       fontWeight: 700,
     };
   }
   if (color === 'AMARILLO') {
     return {
-      backgroundColor: 'rgba(234, 179, 8, 0.18)',
-      color: '#fde047',
-      border: '1px solid rgba(234, 179, 8, 0.45)',
+      backgroundColor: '#fef9c3',
+      color: '#854d0e',
+      border: '1px solid #fde047',
       fontWeight: 700,
     };
   }
   if (color === 'ROJO') {
     return {
-      backgroundColor: 'rgba(239, 68, 68, 0.18)',
-      color: '#fca5a5',
-      border: '1px solid rgba(239, 68, 68, 0.45)',
+      backgroundColor: '#fee2e2',
+      color: '#991b1b',
+      border: '1px solid #fca5a5',
       fontWeight: 700,
     };
   }
   return {
-    backgroundColor: 'rgba(148, 163, 184, 0.15)',
-    color: '#cbd5e1',
-    border: '1px solid rgba(148, 163, 184, 0.35)',
+    backgroundColor: '#f1f5f9',
+    color: '#334155',
+    border: '1px solid #cbd5e1',
     fontWeight: 600,
   };
 }
@@ -489,7 +489,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
   };
 
   return (
-    <div className="card form-stack alumno-entrenamiento-view" data-testid="alumno-entrenamiento-section">
+    <div
+      className="card form-stack alumno-entrenamiento-view"
+      data-testid="alumno-entrenamiento-section"
+    >
       <div className="list-header">
         <div>
           <div className="badge-system">
@@ -612,10 +615,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
       {/* Resumen final de semáforo cuando la sesión está FINALIZADA (MCA-07.5) */}
       {sesion.estado === 'FINALIZADA' && (
-        <div
-          className="account-summary"
-          data-testid="sesion-resumen-final"
-        >
+        <div className="account-summary" data-testid="sesion-resumen-final">
           <div className="summary-row">
             <span className="summary-label">Resumen del semáforo de la sesión:</span>
             <span className="summary-value" data-testid="sesion-conteo-semaforo">
@@ -766,7 +766,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                       </span>
 
                                       {esEnCurso && (
-                                        <div className="form-actions" style={{ margin: 0, gap: '0.4rem' }}>
+                                        <div
+                                          className="form-actions"
+                                          style={{ margin: 0, gap: '0.4rem' }}
+                                        >
                                           <button
                                             type="button"
                                             className={`btn btn-sm ${
@@ -856,9 +859,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                             className="form-field entrenamiento-form-field"
                                             style={{ minWidth: '200px', margin: 0 }}
                                           >
-                                            <label
-                                              htmlFor={`cumplio-${ej.id}-${serie.ordinal}`}
-                                            >
+                                            <label htmlFor={`cumplio-${ej.id}-${serie.ordinal}`}>
                                               ¿Cumplió{' '}
                                               {ej.modalidad === 'REPETICIONES'
                                                 ? `${ej.repeticionesPrescritas} reps`
@@ -888,9 +889,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                               className="form-field entrenamiento-form-field"
                                               style={{ minWidth: '150px', margin: 0 }}
                                             >
-                                              <label
-                                                htmlFor={`carga-${ej.id}-${serie.ordinal}`}
-                                              >
+                                              <label htmlFor={`carga-${ej.id}-${serie.ordinal}`}>
                                                 Carga realizada (kg)
                                               </label>
                                               <input
@@ -945,10 +944,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                   {serie.estado === 'OMITIDA' && (
                                     <div className="entrenamiento-serie-registro entrenamiento-serie-omitida">
                                       {esEnCurso ? (
-                                        <div className="form-field entrenamiento-form-field" style={{ margin: 0, width: '100%' }}>
-                                          <label
-                                            htmlFor={`motivo-${ej.id}-${serie.ordinal}`}
-                                          >
+                                        <div
+                                          className="form-field entrenamiento-form-field"
+                                          style={{ margin: 0, width: '100%' }}
+                                        >
+                                          <label htmlFor={`motivo-${ej.id}-${serie.ordinal}`}>
                                             Motivo de omisión (obligatorio, 1 a 500 caracteres)
                                           </label>
                                           <input
@@ -1021,9 +1021,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
                   {/* Sección de Percepción de esfuerzo y Semáforo por ejercicio en el Bloque */}
                   <div className="form-stack entrenamiento-percepcion-bloque">
-                    <h4>
-                      Percepción y Rendimiento — Estructura {bloque}
-                    </h4>
+                    <h4>Percepción y Rendimiento — Estructura {bloque}</h4>
                     {ejsBloque.map((ej) => {
                       const localEj = edicionPorEjercicio[ej.id];
                       const seriesLocales = localEj?.series ?? [];
@@ -1061,9 +1059,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               className="account-summary entrenamiento-percepcion-controls"
                               data-testid={`percepcion-container-ej-${ej.orden}`}
                             >
-                              <span className="entrenamiento-percepcion-label">
-                                Percepción:
-                              </span>
+                              <span className="entrenamiento-percepcion-label">Percepción:</span>
                               {esEnCurso ? (
                                 <div
                                   className="form-actions"
@@ -1147,7 +1143,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                       </span>
                       <span className="status-pill pill-info">{ej.grupoMuscular}</span>
                     </div>
-                    <p className="card-helper entrenamiento-prescripcion" style={{ marginTop: '0.25rem' }}>
+                    <p
+                      className="card-helper entrenamiento-prescripcion"
+                      style={{ marginTop: '0.25rem' }}
+                    >
                       <strong>Prescripción:</strong> {ej.cantidadSeries} series ×{' '}
                       {ej.modalidad === 'REPETICIONES'
                         ? `${ej.repeticionesPrescritas} repeticiones`
@@ -1229,7 +1228,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                 )}
 
                 <div className="form-stack">
-                  <h4 style={{ color: 'var(--text-primary)' }}>Registro por serie ({ej.cantidadSeries} serie(s))</h4>
+                  <h4 style={{ color: 'var(--text-primary)' }}>
+                    Registro por serie ({ej.cantidadSeries} serie(s))
+                  </h4>
                   <ul className="profesor-list">
                     {seriesLocales.map((serie) => (
                       <li
@@ -1259,7 +1260,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               <button
                                 type="button"
                                 className={`btn btn-sm ${
-                                  serie.estado === 'REALIZADA' ? 'btn-primary' : 'btn-secondary entrenamiento-btn-secondary'
+                                  serie.estado === 'REALIZADA'
+                                    ? 'btn-primary'
+                                    : 'btn-secondary entrenamiento-btn-secondary'
                                 }`}
                                 onClick={() =>
                                   marcarSerieRealizada(
@@ -1276,7 +1279,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               <button
                                 type="button"
                                 className={`btn btn-sm ${
-                                  serie.estado === 'OMITIDA' ? 'btn-primary' : 'btn-outline entrenamiento-btn-outline'
+                                  serie.estado === 'OMITIDA'
+                                    ? 'btn-primary'
+                                    : 'btn-outline entrenamiento-btn-outline'
                                 }`}
                                 onClick={() => marcarSerieOmitida(ej.id, serie.ordinal)}
                                 data-testid={`btn-serie-omitida-${ej.orden}-${serie.ordinal}`}
@@ -1291,7 +1296,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                           <div className="entrenamiento-serie-registro entrenamiento-serie-realizada">
                             {esEnCurso ? (
                               <div className="entrenamiento-registro-inputs">
-                                <div className="form-field entrenamiento-form-field" style={{ minWidth: '220px' }}>
+                                <div
+                                  className="form-field entrenamiento-form-field"
+                                  style={{ minWidth: '220px' }}
+                                >
                                   <label htmlFor={`cumplio-${ej.id}-${serie.ordinal}`}>
                                     ¿Cumplió{' '}
                                     {ej.modalidad === 'REPETICIONES'
@@ -1318,7 +1326,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                 </div>
 
                                 {ej.admiteCarga ? (
-                                  <div className="form-field entrenamiento-form-field" style={{ minWidth: '180px' }}>
+                                  <div
+                                    className="form-field entrenamiento-form-field"
+                                    style={{ minWidth: '180px' }}
+                                  >
                                     <label htmlFor={`carga-${ej.id}-${serie.ordinal}`}>
                                       Carga realizada (kg)
                                     </label>
@@ -1361,7 +1372,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                         {serie.estado === 'OMITIDA' && (
                           <div className="entrenamiento-serie-registro entrenamiento-serie-omitida">
                             {esEnCurso ? (
-                              <div className="form-field entrenamiento-form-field" style={{ width: '100%', margin: 0 }}>
+                              <div
+                                className="form-field entrenamiento-form-field"
+                                style={{ width: '100%', margin: 0 }}
+                              >
                                 <label htmlFor={`motivo-${ej.id}-${serie.ordinal}`}>
                                   Motivo de omisión (obligatorio, 1 a 500 caracteres)
                                 </label>
@@ -1381,7 +1395,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                             ) : (
                               <p className="card-helper" style={{ margin: 0, fontSize: '0.85rem' }}>
                                 Motivo de omisión:{' '}
-                                <strong style={{ color: 'var(--text-primary)' }}>{serie.motivoOmisionTexto || 'Sin motivo'}</strong>
+                                <strong style={{ color: 'var(--text-primary)' }}>
+                                  {serie.motivoOmisionTexto || 'Sin motivo'}
+                                </strong>
                               </p>
                             )}
                           </div>
@@ -1397,7 +1413,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                 >
                   <div className="list-header" style={{ width: '100%' }}>
                     <div>
-                      <strong style={{ color: 'var(--text-primary)' }}>Percepción de esfuerzo del ejercicio:</strong>
+                      <strong style={{ color: 'var(--text-primary)' }}>
+                        Percepción de esfuerzo del ejercicio:
+                      </strong>
                       <p className="card-helper">
                         {tieneAlgunaRealizada
                           ? 'Obligatoria para finalizar cuando el ejercicio tiene al menos una serie realizada.'
