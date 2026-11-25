@@ -117,6 +117,7 @@ export class PlanesProfesorController {
       profesorAutenticadoId: profesorId,
       planId,
       revisionEsperada: body?.revisionEsperada as number,
+      modalidad: body?.modalidad,
       nombre: body?.nombre,
       objetivoEntrenamiento: body?.objetivoEntrenamiento,
       preparacionFisica: body?.preparacionFisica,

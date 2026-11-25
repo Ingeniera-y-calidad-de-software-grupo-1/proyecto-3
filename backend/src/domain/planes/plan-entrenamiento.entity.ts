@@ -66,6 +66,7 @@ export interface EntradaDiaBorrador {
 
 export interface DatosActualizarBorradorPlan {
   revisionEsperada: number;
+  modalidad?: ModalidadPlan;
   nombre?: string | null;
   objetivoEntrenamiento?: string | null;
   preparacionFisica?: string | null;
@@ -101,7 +102,7 @@ export class PlanEntrenamiento {
   private readonly _id: string;
   private readonly _alumnoId: string;
   private readonly _autorId: string;
-  private readonly _modalidad: ModalidadPlan;
+  private _modalidad: ModalidadPlan;
   private _estado: EstadoPlan;
   private _nombre: string | null;
   private _objetivoEntrenamiento: string | null;
@@ -429,6 +430,26 @@ export class PlanEntrenamiento {
       );
     }
 
+    let nuevaModalidad = this._modalidad;
+    if (datos.modalidad !== undefined) {
+      if (
+        datos.modalidad !== ModalidadPlan.INDIVIDUAL &&
+        datos.modalidad !== ModalidadPlan.CIRCUITO_SEMANAL
+      ) {
+        throw new ErrorDominioPlan('MODALIDAD_PLAN_INVALIDA', 'Modalidad de plan inválida.');
+      }
+      if (
+        this._modalidad === ModalidadPlan.CIRCUITO_SEMANAL &&
+        datos.modalidad === ModalidadPlan.INDIVIDUAL
+      ) {
+        throw new ErrorDominioPlan(
+          'MODALIDAD_PLAN_INVALIDA',
+          'No se permite revertir un plan en circuito a la modalidad individual legada.',
+        );
+      }
+      nuevaModalidad = datos.modalidad;
+    }
+
     const nuevoNombre =
       datos.nombre !== undefined
         ? PlanEntrenamiento.validarNombreOpcional(datos.nombre)
@@ -449,8 +470,11 @@ export class PlanEntrenamiento {
       datos.semanas !== undefined
         ? PlanEntrenamiento.validarSemanasOpcional(datos.semanas)
         : this._semanas;
+    const duracionSemanas = nuevasSemanas ?? this._semanas ?? 4;
 
     let nuevosDias: DiaPlan[] = this._dias;
+
+    const esCircuito = nuevaModalidad === ModalidadPlan.CIRCUITO_SEMANAL;
 
     if (datos.dias !== undefined) {
       if (!Array.isArray(datos.dias) || datos.dias.length > 5) {
@@ -520,15 +544,21 @@ export class PlanEntrenamiento {
             modalidadReferencia: modalidadRef,
             admiteCargaReferencia: admiteCargaRef,
             convencionCargaReferencia: convencionRef,
-            cantidadSeries: ocInput.datosPrescripcion?.cantidadSeries ?? null,
-            repeticionesPrescritas: ocInput.datosPrescripcion?.repeticionesPrescritas ?? null,
-            segundosPrescritos: ocInput.datosPrescripcion?.segundosPrescritos ?? null,
-            descansoSegundos: ocInput.datosPrescripcion?.descansoSegundos ?? null,
+            cantidadSeries: esCircuito ? null : (ocInput.datosPrescripcion?.cantidadSeries ?? null),
+            repeticionesPrescritas: esCircuito
+              ? null
+              : (ocInput.datosPrescripcion?.repeticionesPrescritas ?? null),
+            segundosPrescritos: esCircuito
+              ? null
+              : (ocInput.datosPrescripcion?.segundosPrescritos ?? null),
+            descansoSegundos: esCircuito
+              ? null
+              : (ocInput.datosPrescripcion?.descansoSegundos ?? null),
             cargaKg: ocInput.datosPrescripcion?.cargaKg ?? null,
           });
 
           let bloque = ocInput.bloque ?? ocPrevia?.bloque ?? null;
-          if (this._modalidad === ModalidadPlan.CIRCUITO_SEMANAL && !bloque) {
+          if (esCircuito && !bloque) {
             bloque = BloqueEstructura.E1;
           }
 
@@ -543,43 +573,81 @@ export class PlanEntrenamiento {
 
         return DiaPlan.crear(idDiaLimpio, idxDia + 1, ocurrenciasDia);
       });
-    }
-
-    if (datos.configuracionEstructuras !== undefined) {
-      const duracionSemanas = nuevasSemanas ?? this._semanas ?? 4;
-      for (const confInput of datos.configuracionEstructuras) {
-        const conf = ConfiguracionEstructura.crear(confInput, duracionSemanas);
-        this._configuracionEstructuras.set(conf.estructura, conf);
-      }
     } else if (
-      nuevasSemanas !== undefined &&
-      nuevasSemanas !== this._semanas &&
-      this._modalidad === ModalidadPlan.CIRCUITO_SEMANAL
+      this._modalidad === ModalidadPlan.INDIVIDUAL &&
+      nuevaModalidad === ModalidadPlan.CIRCUITO_SEMANAL
     ) {
-      const duracionSemanas = nuevasSemanas ?? 4;
-      for (const [bloque, conf] of this._configuracionEstructuras.entries()) {
-        const semEntradas = conf.semanas.map((s) => ({
-          semana: s.semana,
-          vueltas: s.vueltas,
-          repeticiones: s.repeticiones,
-          segundos: s.segundos,
-          rirObjetivo: s.rirObjetivo,
-        }));
-        this._configuracionEstructuras.set(
-          bloque,
-          ConfiguracionEstructura.crear(
-            {
-              estructura: bloque,
-              micropausaSegundos: conf.micropausaSegundos,
-              macropausaSegundos: conf.macropausaSegundos,
-              semanas: semEntradas,
-            },
-            duracionSemanas,
-          ),
-        );
+      nuevosDias = this._dias.map((dia) => {
+        const ocurrenciasDia = dia.ocurrencias.map((oc) => {
+          const datosBorrador = DatosPrescripcionBorrador.crear({
+            modalidadReferencia: oc.datosBorrador.modalidadReferencia,
+            admiteCargaReferencia: oc.datosBorrador.admiteCargaReferencia,
+            convencionCargaReferencia: oc.datosBorrador.convencionCargaReferencia,
+            cantidadSeries: null,
+            repeticionesPrescritas: null,
+            segundosPrescritos: null,
+            descansoSegundos: null,
+            cargaKg: oc.datosBorrador.cargaKg?.valor ?? null,
+          });
+          return OcurrenciaPlan.crearEnBorrador({
+            id: oc.id,
+            ejercicioId: oc.ejercicioId,
+            orden: oc.orden,
+            bloque: oc.bloque ?? BloqueEstructura.E1,
+            datosBorrador,
+          });
+        });
+        return DiaPlan.crear(dia.id, dia.orden, ocurrenciasDia);
+      });
+    }
+
+    if (nuevaModalidad === ModalidadPlan.CIRCUITO_SEMANAL) {
+      if (datos.configuracionEstructuras !== undefined) {
+        for (const confInput of datos.configuracionEstructuras) {
+          const conf = ConfiguracionEstructura.crear(confInput, duracionSemanas);
+          this._configuracionEstructuras.set(conf.estructura, conf);
+        }
+        for (const b of BLOQUES_ESTRUCTURA_VALIDOS) {
+          if (!this._configuracionEstructuras.has(b)) {
+            this._configuracionEstructuras.set(
+              b,
+              ConfiguracionEstructura.crear({ estructura: b }, duracionSemanas),
+            );
+          }
+        }
+      } else if (this._configuracionEstructuras.size === 0) {
+        for (const b of BLOQUES_ESTRUCTURA_VALIDOS) {
+          this._configuracionEstructuras.set(
+            b,
+            ConfiguracionEstructura.crear({ estructura: b }, duracionSemanas),
+          );
+        }
+      } else if (nuevasSemanas !== undefined && nuevasSemanas !== this._semanas) {
+        for (const [bloque, conf] of this._configuracionEstructuras.entries()) {
+          const semEntradas = conf.semanas.map((s) => ({
+            semana: s.semana,
+            vueltas: s.vueltas,
+            repeticiones: s.repeticiones,
+            segundos: s.segundos,
+            rirObjetivo: s.rirObjetivo,
+          }));
+          this._configuracionEstructuras.set(
+            bloque,
+            ConfiguracionEstructura.crear(
+              {
+                estructura: bloque,
+                micropausaSegundos: conf.micropausaSegundos,
+                macropausaSegundos: conf.macropausaSegundos,
+                semanas: semEntradas,
+              },
+              duracionSemanas,
+            ),
+          );
+        }
       }
     }
 
+    this._modalidad = nuevaModalidad;
     this._nombre = nuevoNombre;
     this._objetivoEntrenamiento = nuevoObjetivo;
     this._preparacionFisica = nuevaPreparacion;

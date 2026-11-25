@@ -547,7 +547,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
   };
 
   return (
-    <div className="card form-stack" data-testid="alumno-entrenamiento-section">
+    <div
+      className="card form-stack alumno-entrenamiento-view"
+      data-testid="alumno-entrenamiento-section"
+    >
       <div className="list-header">
         <div>
           <div className="badge-system">
@@ -643,7 +646,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
             </button>
             <button
               type="button"
-              className="btn btn-outline btn-sm"
+              className="btn btn-outline btn-sm entrenamiento-btn-outline"
               onClick={() => {
                 setMostrarAvisoSalidaSinGuardar(false);
                 setHayCambiosSinGuardar(false);
@@ -655,7 +658,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
             </button>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm entrenamiento-btn-secondary"
               onClick={() => setMostrarAvisoSalidaSinGuardar(false)}
               data-testid="cambios-sin-guardar-permanecer-btn"
             >
@@ -749,10 +752,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                   >
                     <div>
                       <div className="profesor-title-row">
-                        <span
-                          className="status-pill pill-secondary"
-                          style={{ fontSize: '0.9rem', fontWeight: 700 }}
-                        >
+                        <span className="status-pill pill-secondary entrenamiento-bloque-badge">
                           Estructura {bloque}
                         </span>
                         <span className="card-helper" style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
@@ -879,8 +879,8 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                   }}
                                   data-testid={`sesion-ej-${ej.orden}-serie-${numVuelta}`}
                                 >
-                                  <div className="list-header" style={{ marginBottom: 0 }}>
-                                    <div>
+                                  <div className="list-header entrenamiento-ejercicio-header">
+                                    <div style={{ flex: '1 1 240px', minWidth: 0 }}>
                                       <div className="profesor-title-row">
                                         <span
                                           style={{
@@ -949,7 +949,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                             ? 'pill-active'
                                             : estaOmitida
                                               ? 'pill-inactive'
-                                              : 'pill-info'
+                                              : 'pill-pending'
                                         }`}
                                         data-testid={`estado-serie-${ej.orden}-${serie.ordinal}`}
                                       >
@@ -1036,15 +1036,14 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
                                   {/* Video demostrativo opcional */}
                                   {ej.videoUrlEmbed && (
-                                    <div>
+                                    <div className="entrenamiento-video-section">
                                       <div
                                         className="form-actions"
                                         style={{ margin: '0.25rem 0 0 0' }}
                                       >
                                         <button
                                           type="button"
-                                          className="btn btn-secondary btn-sm"
-                                          style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem' }}
+                                          className="btn btn-secondary btn-sm entrenamiento-btn-video"
                                           onClick={() =>
                                             setVideoAbiertoId(
                                               reproduciendoVideo ? null : `${ej.id}-v${numVuelta}`,
@@ -1058,11 +1057,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                             href={ej.videoUrlExterna}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="btn btn-outline btn-sm"
-                                            style={{
-                                              fontSize: '0.75rem',
-                                              padding: '0.2rem 0.5rem',
-                                            }}
+                                            className="btn btn-outline btn-sm entrenamiento-link-youtube"
                                           >
                                             Abrir en YouTube ↗
                                           </a>
@@ -1103,7 +1098,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                           }}
                                         >
                                           <div
-                                            className="form-field"
+                                            className="form-field entrenamiento-form-field"
                                             style={{ minWidth: '200px', margin: 0 }}
                                           >
                                             <label
@@ -1123,6 +1118,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                             </label>
                                             <select
                                               id={`cumplio-${ej.id}-${serie.ordinal}`}
+                                              className="entrenamiento-control"
                                               value={serie.cumplioObjetivo === false ? 'NO' : 'SI'}
                                               onChange={(e) =>
                                                 cambiarCumplioObjetivoSerie(
@@ -1166,6 +1162,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                                 id={`carga-${ej.id}-${serie.ordinal}`}
                                                 type="text"
                                                 inputMode="decimal"
+                                                className="entrenamiento-control"
                                                 placeholder="Ej: 60"
                                                 value={serie.cargaKgTexto}
                                                 onChange={(e) =>
@@ -1202,11 +1199,13 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                         >
                                           Cumplimiento:{' '}
                                           <strong style={{ color: 'var(--text-primary)' }}>
+                                          <strong style={{ color: 'var(--text-primary)' }}>
                                             {serie.cumplioObjetivo
                                               ? 'Sí cumplió el objetivo'
                                               : 'No alcanzó el objetivo'}
                                           </strong>{' '}
                                           • Carga utilizada:{' '}
+                                          <strong style={{ color: 'var(--text-primary)' }}>
                                           <strong style={{ color: 'var(--text-primary)' }}>
                                             {serie.cargaKgTexto !== ''
                                               ? `${serie.cargaKgTexto} kg`
@@ -1244,6 +1243,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                             id={`motivo-${ej.id}-${serie.ordinal}`}
                                             type="text"
                                             maxLength={500}
+                                            className="entrenamiento-control"
                                             placeholder="Ej: Fatiga o molestia"
                                             value={serie.motivoOmisionTexto}
                                             onChange={(e) =>
@@ -1270,6 +1270,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                           style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}
                                         >
                                           Motivo de omisión:{' '}
+                                          <strong style={{ color: 'var(--text-primary)' }}>
                                           <strong style={{ color: 'var(--text-primary)' }}>
                                             {serie.motivoOmisionTexto || 'Sin motivo'}
                                           </strong>
@@ -1397,23 +1398,14 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
                             {/* Percepción del ejercicio */}
                             <div
-                              className="account-summary"
-                              style={{ padding: '0.4rem 0.6rem', margin: 0 }}
+                              className="account-summary entrenamiento-percepcion-controls"
                               data-testid={`percepcion-container-ej-${ej.orden}`}
                             >
-                              <span
-                                style={{
-                                  fontSize: '0.8rem',
-                                  fontWeight: 600,
-                                  marginRight: '0.5rem',
-                                }}
-                              >
-                                Percepción:
-                              </span>
+                              <span className="entrenamiento-percepcion-label">Percepción:</span>
                               {esEnCurso ? (
                                 <div
                                   className="form-actions"
-                                  style={{ display: 'inline-flex', margin: 0 }}
+                                  style={{ display: 'inline-flex', margin: 0, gap: '0.35rem' }}
                                 >
                                   {(['FACIL', 'ADECUADA', 'DIFICIL'] as PercepcionEsfuerzo[]).map(
                                     (opcion) => (
@@ -1423,9 +1415,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                         className={`btn btn-sm ${
                                           percepcionLocal === opcion
                                             ? 'btn-primary'
-                                            : 'btn-secondary'
+                                            : 'btn-secondary entrenamiento-btn-secondary'
                                         }`}
-                                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
+                                        style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
                                         disabled={!tieneAlgunaRealizada}
                                         onClick={() => cambiarPercepcionEjercicio(ej.id, opcion)}
                                         data-testid={`btn-percepcion-${ej.orden}-${opcion}`}
@@ -1453,7 +1445,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               style={{
                                 ...estilosBadgeSemaforo(ej.semaforo.color),
                                 marginTop: '0.5rem',
-                                fontSize: '0.8rem',
+                                fontSize: '0.85rem',
                               }}
                               data-testid={`semaforo-explicacion-ej-${ej.orden}`}
                             >
@@ -1482,18 +1474,21 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
             return (
               <div
                 key={ej.id}
-                className="card form-stack"
+                className="card form-stack entrenamiento-bloque-card"
                 data-testid={`sesion-ejercicio-card-${ej.orden}`}
               >
-                <div className="list-header">
-                  <div>
+                <div className="list-header entrenamiento-bloque-header">
+                  <div style={{ flex: '1 1 240px', minWidth: 0 }}>
                     <div className="profesor-title-row">
-                      <span className="profesor-name">
+                      <span className="profesor-name entrenamiento-ejercicio-nombre">
                         #{ej.orden} • {ej.nombreEjercicio}
                       </span>
                       <span className="status-pill pill-info">{ej.grupoMuscular}</span>
                     </div>
-                    <p className="card-helper" style={{ marginTop: '0.25rem' }}>
+                    <p
+                      className="card-helper entrenamiento-prescripcion"
+                      style={{ marginTop: '0.25rem' }}
+                    >
                       <strong>Prescripción:</strong> {ej.cantidadSeries} series ×{' '}
                       {ej.modalidad === 'REPETICIONES'
                         ? `${ej.repeticionesPrescritas} repeticiones`
@@ -1502,7 +1497,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                       {formatearConvencionCarga(ej.admiteCarga, ej.convencionCarga)})
                     </p>
                     {ej.indicaciones && (
-                      <p className="card-helper">
+                      <p className="card-helper entrenamiento-indicaciones">
                         <strong>Indicaciones:</strong> {ej.indicaciones}
                       </p>
                     )}
@@ -1528,18 +1523,18 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
                 <div
                   className="account-summary"
-                  style={estilosBadgeSemaforo(ej.semaforo.color)}
+                  style={{ ...estilosBadgeSemaforo(ej.semaforo.color), fontSize: '0.85rem' }}
                   data-testid={`semaforo-explicacion-ej-${ej.orden}`}
                 >
                   <strong>Resultado ({ej.semaforo.texto}):</strong> {ej.semaforo.explicacion}
                 </div>
 
                 {ej.videoUrlEmbed && (
-                  <div>
+                  <div className="entrenamiento-video-section">
                     <div className="form-actions">
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
+                        className="btn btn-secondary btn-sm entrenamiento-btn-video"
                         onClick={() => setVideoAbiertoId(reproduciendoVideo ? null : ej.id)}
                         data-testid={`sesion-toggle-video-ej-${ej.orden}`}
                       >
@@ -1552,7 +1547,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                           href={ej.videoUrlExterna}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="btn btn-outline btn-sm"
+                          className="btn btn-outline btn-sm entrenamiento-link-youtube"
                         >
                           Abrir en YouTube ↗
                         </a>
@@ -1575,7 +1570,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                 )}
 
                 <div className="form-stack">
-                  <h4>Registro por serie ({ej.cantidadSeries} serie(s))</h4>
+                  <h4 style={{ color: 'var(--text-primary)' }}>
+                    Registro por serie ({ej.cantidadSeries} serie(s))
+                  </h4>
                   <ul className="profesor-list">
                     {seriesLocales.map((serie) => {
                       const estaRealizada = serie.estado === 'REALIZADA';
@@ -1832,12 +1829,14 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                 </div>
 
                 <div
-                  className="account-summary"
+                  className="account-summary entrenamiento-percepcion-controls"
                   data-testid={`percepcion-container-ej-${ej.orden}`}
                 >
-                  <div className="list-header">
+                  <div className="list-header" style={{ width: '100%' }}>
                     <div>
-                      <strong>Percepción de esfuerzo del ejercicio:</strong>
+                      <strong style={{ color: 'var(--text-primary)' }}>
+                        Percepción de esfuerzo del ejercicio:
+                      </strong>
                       <p className="card-helper">
                         {tieneAlgunaRealizada
                           ? 'Obligatoria para finalizar cuando el ejercicio tiene al menos una serie realizada.'
@@ -1846,14 +1845,16 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                     </div>
 
                     {esEnCurso ? (
-                      <div className="form-actions">
+                      <div className="form-actions" style={{ gap: '0.35rem' }}>
                         {(['FACIL', 'ADECUADA', 'DIFICIL'] as PercepcionEsfuerzo[]).map(
                           (opcion) => (
                             <button
                               key={opcion}
                               type="button"
                               className={`btn btn-sm ${
-                                percepcionLocal === opcion ? 'btn-primary' : 'btn-secondary'
+                                percepcionLocal === opcion
+                                  ? 'btn-primary'
+                                  : 'btn-secondary entrenamiento-btn-secondary'
                               }`}
                               disabled={!tieneAlgunaRealizada}
                               onClick={() => cambiarPercepcionEjercicio(ej.id, opcion)}
@@ -1893,7 +1894,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
           <div className="form-actions">
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary entrenamiento-btn-secondary"
               onClick={() => void manejarGuardarAvance()}
               disabled={guardandoAvance || finalizando || cancelando}
               data-testid="guardar-avance-sesion-btn"
@@ -1915,7 +1916,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
             <button
               type="button"
-              className="btn btn-outline"
+              className="btn btn-outline entrenamiento-btn-outline"
               onClick={() => setMostrarModalCancelar(true)}
               disabled={guardandoAvance || finalizando || cancelando}
               data-testid="abrir-cancelar-sesion-btn"
@@ -1940,12 +1941,13 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                 otro entrenamiento cuando lo necesites. Indicá el motivo de cancelación
                 (obligatorio, 1 a 500 caracteres).
               </p>
-              <div className="form-field">
+              <div className="form-field entrenamiento-form-field">
                 <label htmlFor="input-motivo-cancelacion-sesion">Motivo de cancelación</label>
                 <input
                   id="input-motivo-cancelacion-sesion"
                   type="text"
                   maxLength={500}
+                  className="entrenamiento-control"
                   placeholder="Ej: Falta de tiempo o malestar físico"
                   value={motivoCancelacionTexto}
                   onChange={(e) => setMotivoCancelacionTexto(e.target.value)}
@@ -1965,7 +1967,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                 </button>
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-secondary btn-sm entrenamiento-btn-secondary"
                   onClick={() => setMostrarModalCancelar(false)}
                   disabled={cancelando}
                   data-testid="cerrar-modal-cancelar-sesion-btn"

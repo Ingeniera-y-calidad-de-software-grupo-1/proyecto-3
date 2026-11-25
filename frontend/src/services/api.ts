@@ -695,6 +695,7 @@ export const apiIdentidad = {
     planId: string,
     params: {
       revisionEsperada: number;
+      modalidad?: ModalidadPlan;
       nombre?: string | null;
       objetivoEntrenamiento?: string | null;
       preparacionFisica?: string | null;

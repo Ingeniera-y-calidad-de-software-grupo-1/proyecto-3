@@ -296,6 +296,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
     EstructuraConfigEditableForm[]
   >(() => crearConfiguracionesEstructurasIniciales(4));
   const [bloqueDestinoOcurrencia, setBloqueDestinoOcurrencia] = useState<BloqueEstructura>('E1');
+  const [semanaVisualizadaBorrador, setSemanaVisualizadaBorrador] = useState<number>(1);
 
   const [nombreBorrador, setNombreBorrador] = useState('');
   const [objetivoBorrador, setObjetivoBorrador] = useState('');
@@ -380,6 +381,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
 
     setModalidadBorrador(modInit);
     setConfiguracionesEstructuras(configsInit);
+    setSemanaVisualizadaBorrador(1);
     setNombreBorrador(nombreInit);
     setObjetivoBorrador(objInit);
     setPreparacionBorrador(prepInit);
@@ -694,6 +696,8 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
       );
     }
     setSemanasBorradorTexto(nuevoSemanasTexto);
+    const duracion = Number(nuevoSemanasTexto) || 4;
+    setSemanaVisualizadaBorrador((prev) => Math.min(prev, Math.max(1, duracion)));
   };
 
   const actualizarPausaEstructura = (
@@ -1582,13 +1586,31 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   <select
                     id="plan-borrador-modalidad"
                     value={modalidadBorrador}
-                    onChange={(e) => setModalidadBorrador(e.target.value as ModalidadPlan)}
+                    onChange={(e) => {
+                      const nueva = e.target.value as ModalidadPlan;
+                      if (planAbierto?.modalidad === 'CIRCUITO_SEMANAL' && nueva === 'INDIVIDUAL') {
+                        setMensajeFeedback({
+                          tipo: 'error',
+                          texto:
+                            'No se permite revertir un plan en circuito a la modalidad individual legada.',
+                        });
+                        return;
+                      }
+                      setModalidadBorrador(nueva);
+                    }}
                     data-testid="select-plan-modalidad"
                   >
                     <option value="CIRCUITO_SEMANAL">
                       Circuito semanal por bloques (E1, E2, E3)
                     </option>
-                    <option value="INDIVIDUAL">Series individuales (Legado)</option>
+                    <option
+                      value="INDIVIDUAL"
+                      disabled={planAbierto?.modalidad === 'CIRCUITO_SEMANAL'}
+                    >
+                      {planAbierto?.modalidad === 'CIRCUITO_SEMANAL'
+                        ? 'Series individuales (Legado - no se puede revertir)'
+                        : 'Series individuales (Legado)'}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -2123,6 +2145,60 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                 </div>
               </div>
 
+              {/* Barra de selector de semana para previsualizar prescripción en la planilla */}
+              {modalidadBorrador === 'CIRCUITO_SEMANAL' && diaActivo.ocurrencias.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.5rem 0.75rem',
+                    marginBottom: '0.75rem',
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                  }}
+                  data-testid="selector-semana-vista-previa"
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>
+                      Semana a previsualizar en planilla:
+                    </span>
+                    {Array.from(
+                      { length: parseInt(semanasBorradorTexto, 10) || 4 },
+                      (_, idx) => idx + 1,
+                    ).map((numSem) => (
+                      <button
+                        key={numSem}
+                        type="button"
+                        className={`btn btn-sm ${semanaVisualizadaBorrador === numSem ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{
+                          padding: '0.2rem 0.65rem',
+                          fontSize: '0.8rem',
+                          fontWeight: semanaVisualizadaBorrador === numSem ? 700 : 500,
+                        }}
+                        onClick={() => setSemanaVisualizadaBorrador(numSem)}
+                        data-testid={`btn-semana-borrador-${numSem}`}
+                      >
+                        Semana {numSem}
+                      </button>
+                    ))}
+                  </div>
+                  <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                    Vueltas, repeticiones/tiempo y RIR se configuran en la matriz semanal superior.
+                  </span>
+                </div>
+              )}
+
               {/* Tabla de ejercicios del día */}
               {diaActivo.ocurrencias.length === 0 ? (
                 <div style={{ padding: '2rem 1rem', textAlign: 'center' }}>
@@ -2141,10 +2217,28 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                           <th style={{ width: '85px', textAlign: 'center' }}>Bloque</th>
                         )}
                         <th style={{ minWidth: '220px' }}>Ejercicio</th>
-                        <th style={{ width: '100px', textAlign: 'center' }}>Series</th>
-                        <th style={{ width: '130px', textAlign: 'center' }}>Reps / Tiempo</th>
-                        <th style={{ width: '150px', textAlign: 'center' }}>Carga objetivo (kg)</th>
-                        <th style={{ width: '120px', textAlign: 'center' }}>Descanso (seg)</th>
+                        {modalidadBorrador === 'CIRCUITO_SEMANAL' ? (
+                          <>
+                            <th style={{ minWidth: '200px', textAlign: 'center' }}>
+                              Prescripción (Semana {semanaVisualizadaBorrador})
+                            </th>
+                            <th style={{ width: '150px', textAlign: 'center' }}>
+                              Carga objetivo (kg)
+                            </th>
+                            <th style={{ width: '130px', textAlign: 'center' }}>
+                              Pausa post-vuelta
+                            </th>
+                          </>
+                        ) : (
+                          <>
+                            <th style={{ width: '100px', textAlign: 'center' }}>Series</th>
+                            <th style={{ width: '130px', textAlign: 'center' }}>Reps / Tiempo</th>
+                            <th style={{ width: '150px', textAlign: 'center' }}>
+                              Carga objetivo (kg)
+                            </th>
+                            <th style={{ width: '120px', textAlign: 'center' }}>Descanso (seg)</th>
+                          </>
+                        )}
                         <th style={{ width: '160px', textAlign: 'center' }}>Acciones</th>
                       </tr>
                     </thead>
@@ -2216,101 +2310,211 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                               </div>
                             </div>
                           </td>
-                          <td data-label="Series">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              className="plan-cell-input"
-                              placeholder="Ej. 4"
-                              value={oc.cantidadSeriesTexto}
-                              onChange={(e) =>
-                                actualizarCampoOcurrencia(
-                                  diaActivo.id,
-                                  oc.id,
-                                  'cantidadSeriesTexto',
-                                  e.target.value,
-                                )
-                              }
-                              data-testid={`input-series-${indiceDiaActivo + 1}-${idxOc + 1}`}
-                            />
-                          </td>
-                          <td data-label="Reps / Tiempo">
-                            {oc.modalidad === 'REPETICIONES' ? (
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                className="plan-cell-input"
-                                placeholder="8 reps"
-                                value={oc.repeticionesTexto}
-                                onChange={(e) =>
-                                  actualizarCampoOcurrencia(
-                                    diaActivo.id,
-                                    oc.id,
-                                    'repeticionesTexto',
-                                    e.target.value,
-                                  )
-                                }
-                                data-testid={`input-reps-${indiceDiaActivo + 1}-${idxOc + 1}`}
-                              />
-                            ) : (
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                className="plan-cell-input"
-                                placeholder="45 seg"
-                                value={oc.segundosTexto}
-                                onChange={(e) =>
-                                  actualizarCampoOcurrencia(
-                                    diaActivo.id,
-                                    oc.id,
-                                    'segundosTexto',
-                                    e.target.value,
-                                  )
-                                }
-                                data-testid={`input-segs-${indiceDiaActivo + 1}-${idxOc + 1}`}
-                              />
-                            )}
-                          </td>
-                          <td data-label="Carga objetivo (kg)">
-                            {oc.admiteCarga ? (
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                className="plan-cell-input"
-                                placeholder="Sin definir"
-                                value={oc.cargaKgTexto}
-                                onChange={(e) =>
-                                  actualizarCampoOcurrencia(
-                                    diaActivo.id,
-                                    oc.id,
-                                    'cargaKgTexto',
-                                    e.target.value,
-                                  )
-                                }
-                                data-testid={`input-carga-${indiceDiaActivo + 1}-${idxOc + 1}`}
-                              />
-                            ) : (
-                              <span className="plan-cell-disabled-pill">No aplica</span>
-                            )}
-                          </td>
-                          <td data-label="Descanso (seg)">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              className="plan-cell-input"
-                              placeholder="Ej. 90"
-                              value={oc.descansoTexto}
-                              onChange={(e) =>
-                                actualizarCampoOcurrencia(
-                                  diaActivo.id,
-                                  oc.id,
-                                  'descansoTexto',
-                                  e.target.value,
-                                )
-                              }
-                              data-testid={`input-descanso-${indiceDiaActivo + 1}-${idxOc + 1}`}
-                            />
-                          </td>
+                          {modalidadBorrador === 'CIRCUITO_SEMANAL' ? (
+                            <>
+                              <td
+                                data-label={`Prescripción (Semana ${semanaVisualizadaBorrador})`}
+                                style={{ textAlign: 'center' }}
+                              >
+                                {(() => {
+                                  const bloqueEfectivo = oc.bloque || 'E1';
+                                  const conf = configuracionesEstructuras.find(
+                                    (c) => c.estructura === bloqueEfectivo,
+                                  );
+                                  const sem = conf?.semanas.find(
+                                    (s) => s.semana === semanaVisualizadaBorrador,
+                                  );
+                                  const vueltas = sem?.vueltasTexto?.trim();
+                                  const cantidadPrescrita =
+                                    oc.modalidad === 'REPETICIONES'
+                                      ? sem?.repeticionesTexto?.trim()
+                                      : sem?.segundosTexto?.trim();
+                                  const tienePrescripcion = Boolean(vueltas && cantidadPrescrita);
+
+                                  if (!tienePrescripcion) {
+                                    return (
+                                      <span
+                                        className="plan-badge-pending"
+                                        style={{
+                                          background: '#fef3c7',
+                                          color: '#92400e',
+                                          border: '1px solid #fde68a',
+                                          padding: '0.25rem 0.5rem',
+                                          borderRadius: '4px',
+                                          fontSize: '0.8rem',
+                                          fontWeight: 600,
+                                          display: 'inline-block',
+                                        }}
+                                        data-testid={`prescripcion-pendiente-${indiceDiaActivo + 1}-${idxOc + 1}`}
+                                      >
+                                        Pendiente de configurar
+                                      </span>
+                                    );
+                                  }
+
+                                  const textoPrescripcion = `${vueltas} vueltas × ${cantidadPrescrita} ${
+                                    oc.modalidad === 'REPETICIONES' ? 'reps' : 'seg'
+                                  }${sem?.rirObjetivoTexto?.trim() ? ` (RIR ${sem.rirObjetivoTexto.trim()})` : ''}`;
+
+                                  return (
+                                    <span
+                                      className="plan-badge-inherited"
+                                      style={{
+                                        background: '#e0f2fe',
+                                        color: '#0369a1',
+                                        border: '1px solid #bae6fd',
+                                        padding: '0.25rem 0.5rem',
+                                        borderRadius: '4px',
+                                        fontSize: '0.82rem',
+                                        fontWeight: 600,
+                                        display: 'inline-block',
+                                      }}
+                                      data-testid={`prescripcion-heredada-${indiceDiaActivo + 1}-${idxOc + 1}`}
+                                    >
+                                      {textoPrescripcion}
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                              <td data-label="Carga objetivo (kg)">
+                                {oc.admiteCarga ? (
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    className="plan-cell-input"
+                                    placeholder="Sin definir"
+                                    value={oc.cargaKgTexto}
+                                    onChange={(e) =>
+                                      actualizarCampoOcurrencia(
+                                        diaActivo.id,
+                                        oc.id,
+                                        'cargaKgTexto',
+                                        e.target.value,
+                                      )
+                                    }
+                                    data-testid={`input-carga-${indiceDiaActivo + 1}-${idxOc + 1}`}
+                                  />
+                                ) : (
+                                  <span className="plan-cell-disabled-pill">No aplica</span>
+                                )}
+                              </td>
+                              <td
+                                data-label="Pausa post-vuelta"
+                                style={{
+                                  textAlign: 'center',
+                                  fontSize: '0.82rem',
+                                  color: '#475569',
+                                }}
+                              >
+                                {(() => {
+                                  const bloqueEfectivo = oc.bloque || 'E1';
+                                  const conf = configuracionesEstructuras.find(
+                                    (c) => c.estructura === bloqueEfectivo,
+                                  );
+                                  const micro = conf?.micropausaTexto?.trim();
+                                  return micro ? `${micro} seg` : '—';
+                                })()}
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td data-label="Series">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  className="plan-cell-input"
+                                  placeholder="Ej. 4"
+                                  value={oc.cantidadSeriesTexto}
+                                  onChange={(e) =>
+                                    actualizarCampoOcurrencia(
+                                      diaActivo.id,
+                                      oc.id,
+                                      'cantidadSeriesTexto',
+                                      e.target.value,
+                                    )
+                                  }
+                                  data-testid={`input-series-${indiceDiaActivo + 1}-${idxOc + 1}`}
+                                />
+                              </td>
+                              <td data-label="Reps / Tiempo">
+                                {oc.modalidad === 'REPETICIONES' ? (
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    className="plan-cell-input"
+                                    placeholder="8 reps"
+                                    value={oc.repeticionesTexto}
+                                    onChange={(e) =>
+                                      actualizarCampoOcurrencia(
+                                        diaActivo.id,
+                                        oc.id,
+                                        'repeticionesTexto',
+                                        e.target.value,
+                                      )
+                                    }
+                                    data-testid={`input-reps-${indiceDiaActivo + 1}-${idxOc + 1}`}
+                                  />
+                                ) : (
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    className="plan-cell-input"
+                                    placeholder="45 seg"
+                                    value={oc.segundosTexto}
+                                    onChange={(e) =>
+                                      actualizarCampoOcurrencia(
+                                        diaActivo.id,
+                                        oc.id,
+                                        'segundosTexto',
+                                        e.target.value,
+                                      )
+                                    }
+                                    data-testid={`input-segs-${indiceDiaActivo + 1}-${idxOc + 1}`}
+                                  />
+                                )}
+                              </td>
+                              <td data-label="Carga objetivo (kg)">
+                                {oc.admiteCarga ? (
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    className="plan-cell-input"
+                                    placeholder="Sin definir"
+                                    value={oc.cargaKgTexto}
+                                    onChange={(e) =>
+                                      actualizarCampoOcurrencia(
+                                        diaActivo.id,
+                                        oc.id,
+                                        'cargaKgTexto',
+                                        e.target.value,
+                                      )
+                                    }
+                                    data-testid={`input-carga-${indiceDiaActivo + 1}-${idxOc + 1}`}
+                                  />
+                                ) : (
+                                  <span className="plan-cell-disabled-pill">No aplica</span>
+                                )}
+                              </td>
+                              <td data-label="Descanso (seg)">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  className="plan-cell-input"
+                                  placeholder="Ej. 90"
+                                  value={oc.descansoTexto}
+                                  onChange={(e) =>
+                                    actualizarCampoOcurrencia(
+                                      diaActivo.id,
+                                      oc.id,
+                                      'descansoTexto',
+                                      e.target.value,
+                                    )
+                                  }
+                                  data-testid={`input-descanso-${indiceDiaActivo + 1}-${idxOc + 1}`}
+                                />
+                              </td>
+                            </>
+                          )}
                           <td data-label="Acciones">
                             <div className="plan-cell-actions">
                               <button
@@ -2615,7 +2819,14 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   {formatearEtiquetaVigencia(planAbierto.condicionVigencia)}
                 </span>
               </div>
-              <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0, color: '#ffffff' }}>
+              <h2
+                style={{
+                  fontSize: '1.4rem',
+                  fontWeight: 700,
+                  margin: 0,
+                  color: 'var(--text-primary)',
+                }}
+              >
                 {planAbierto.nombre}
               </h2>
             </div>
@@ -2632,7 +2843,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
             <div className="plan-meta-col">
               <div className="plan-field-compact">
                 <label>Objetivo de entrenamiento</label>
-                <div style={{ color: '#cbd5e1', fontSize: '0.9rem' }}>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
                   {planAbierto.objetivoEntrenamiento}
                 </div>
               </div>
@@ -2641,7 +2852,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
               <div className="plan-meta-col">
                 <div className="plan-field-compact">
                   <label>Preparación física / entrada en calor</label>
-                  <div style={{ color: '#cbd5e1', fontSize: '0.9rem' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
                     {planAbierto.preparacionFisica}
                   </div>
                 </div>
