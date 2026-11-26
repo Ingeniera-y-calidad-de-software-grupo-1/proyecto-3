@@ -80,13 +80,7 @@ export class SerieRegistrada {
     });
 
     if (props.estado === EstadoSerie.REALIZADA) {
-      if (typeof props.cumplioObjetivo !== 'boolean') {
-        throw new ErrorDominioSesion(
-          'DATOS_SERIE_INVALIDOS',
-          `La serie #${props.ordinal} realizada debe indicar si cumplió el objetivo.`,
-        );
-      }
-      serie.registrarRealizacion({
+      serie.registrarRealizacionParcial({
         cumplioObjetivo: props.cumplioObjetivo,
         cargaUtilizada: props.cargaUtilizada,
         admiteCarga,
@@ -142,6 +136,48 @@ export class SerieRegistrada {
     this._estado = EstadoSerie.REALIZADA;
     this._cumplioObjetivo = params.cumplioObjetivo;
     this._cargaUtilizada = cargaFinal;
+    this._motivoOmision = null;
+  }
+
+  public registrarRealizacionParcial(params: {
+    cumplioObjetivo: boolean | null;
+    cargaUtilizada?: CargaKg | null;
+    admiteCarga: boolean;
+  }): void {
+    if (params.cumplioObjetivo !== null && typeof params.cumplioObjetivo !== 'boolean') {
+      throw new ErrorDominioSesion(
+        'DATOS_SERIE_INVALIDOS',
+        `El cumplimiento del objetivo en la serie #${this._ordinal} debe ser booleano o pendiente.`,
+      );
+    }
+
+    let cargaFinal: CargaKg | null;
+    if (params.admiteCarga) {
+      cargaFinal = params.cargaUtilizada ?? null;
+    } else {
+      if (
+        params.cargaUtilizada !== undefined &&
+        params.cargaUtilizada !== null &&
+        params.cargaUtilizada.esPositiva()
+      ) {
+        throw new ErrorDominioSesion(
+          'DATOS_SERIE_INVALIDOS',
+          `El ejercicio no admite carga externa; la serie #${this._ordinal} no puede registrar carga positiva.`,
+        );
+      }
+      cargaFinal = CargaKg.cero();
+    }
+
+    this._estado = EstadoSerie.REALIZADA;
+    this._cumplioObjetivo = params.cumplioObjetivo;
+    this._cargaUtilizada = cargaFinal;
+    this._motivoOmision = null;
+  }
+
+  public marcarPendiente(): void {
+    this._estado = EstadoSerie.PENDIENTE;
+    this._cumplioObjetivo = null;
+    this._cargaUtilizada = null;
     this._motivoOmision = null;
   }
 

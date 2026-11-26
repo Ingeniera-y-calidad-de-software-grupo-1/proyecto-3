@@ -15,6 +15,7 @@ import {
   VistaResumenSesionDto,
 } from '../services/api';
 import { AlumnoEntrenamientoSection } from './AlumnoEntrenamientoSection';
+import { VolverButton } from './VolverButton';
 
 interface AlumnoMisPlanesSectionProps {
   cuentaAlumno: CuentaAutenticada;
@@ -700,6 +701,11 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
               className="form-stack"
               data-testid={`alumno-vista-dia-ampliado-${diaAmpliadoActual.orden}`}
             >
+              <VolverButton
+                etiqueta="Volver al plan completo"
+                onClick={volverVistaCompletaPlan}
+                testId="volver-plan-completo-button"
+              />
               <div className="list-header">
                 <div>
                   <div className="badge-system">Vista ampliada del día</div>
@@ -730,14 +736,6 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                           : 'Iniciar entrenamiento'}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={volverVistaCompletaPlan}
-                    data-testid="volver-plan-completo-button"
-                  >
-                    ← Volver al plan completo
-                  </button>
                 </div>
               </div>
 

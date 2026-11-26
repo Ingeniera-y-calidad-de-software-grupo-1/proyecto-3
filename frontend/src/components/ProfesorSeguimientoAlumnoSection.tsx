@@ -12,6 +12,7 @@ import {
   VistaResumenSesionDto,
 } from '../services/api';
 import { formatearNivelAlerta } from './EncuestaWellnessCard';
+import { VolverButton } from './VolverButton';
 
 interface ProfesorSeguimientoAlumnoSectionProps {
   alumno: VistaAlumnoProfesor;
@@ -217,6 +218,11 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
       data-testid="seccion-profesor-seguimiento-alumno"
     >
       <header className="section-header">
+        <VolverButton
+          etiqueta="Volver a mis alumnos"
+          onClick={onVolver}
+          testId="btn-volver-mis-alumnos"
+        />
         <div
           style={{
             display: 'flex',
@@ -233,14 +239,6 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
               Correo: <strong>{alumno.correo}</strong> — Modo consulta (solo lectura).
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={onVolver}
-            data-testid="btn-volver-mis-alumnos"
-          >
-            ← Volver a Mis Alumnos
-          </button>
         </div>
       </header>
 

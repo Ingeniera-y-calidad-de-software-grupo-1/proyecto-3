@@ -11,6 +11,7 @@ import {
   VistaResumenSesionDto,
 } from '../services/api';
 import { EncuestaWellnessResumen } from './EncuestaWellnessCard';
+import { VolverButton } from './VolverButton';
 
 interface ProfesorSesionesAlumnoSectionProps {
   alumno: AlumnoPropioDto;
@@ -37,6 +38,8 @@ function formatearPercepcion(percepcion: PercepcionEsfuerzo | null): string {
       return 'Adecuada';
     case 'DIFICIL':
       return 'Difícil';
+    case 'NO_COMPLETADO':
+      return 'No completado';
     default:
       return 'Sin informar';
   }
@@ -169,6 +172,11 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
       data-testid="profesor-sesiones-alumno-section"
     >
       <div className="section-header">
+        <VolverButton
+          etiqueta="Volver a mis alumnos"
+          onClick={onVolverAlumnos}
+          testId="volver-alumnos-desde-sesiones-btn"
+        />
         <div className="list-header">
           <div>
             <div className="badge-system">Seguimiento del Alumno • {alumno.nombre}</div>
@@ -180,14 +188,6 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
               <strong>{alumno.correo}</strong> y el resultado del semáforo por ejercicio.
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onVolverAlumnos}
-            data-testid="volver-alumnos-desde-sesiones-btn"
-          >
-            ← Volver a Mis Alumnos
-          </button>
         </div>
       </div>
 

@@ -122,8 +122,8 @@ export class CalculadorEvolucionCargas {
         }
 
         for (const serie of oc.series) {
-          if (serie.estado === EstadoSerie.REALIZADA) {
-            const carga = serie.cargaUtilizada ? serie.cargaUtilizada.valor : 0;
+          if (serie.estado === EstadoSerie.REALIZADA && serie.cargaUtilizada !== null) {
+            const carga = serie.cargaUtilizada.valor;
             if (maxCargaSesion === null || carga > maxCargaSesion) {
               maxCargaSesion = carga;
             }

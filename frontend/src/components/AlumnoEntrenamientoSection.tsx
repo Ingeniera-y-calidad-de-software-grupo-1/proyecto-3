@@ -6,11 +6,11 @@ import {
   DatosEntradaWellnessDto,
   EntradaEjercicioAvanceDto,
   ErrorApi,
-  EstadoSerie,
   PercepcionEsfuerzo,
   VistaDetalleSesionDto,
 } from '../services/api';
 import { EncuestaWellnessFormulario, EncuestaWellnessResumen } from './EncuestaWellnessCard';
+import { VolverButton } from './VolverButton';
 
 interface AlumnoEntrenamientoSectionProps {
   sesionInicial: VistaDetalleSesionDto;
@@ -20,41 +20,19 @@ interface AlumnoEntrenamientoSectionProps {
   onSesionExpirada: (mensaje: string) => void;
 }
 
-interface SerieEditableLocal {
-  ordinal: number;
-  estado: EstadoSerie;
-  cumplioObjetivo: boolean | null;
-  cargaKgTexto: string;
-  motivoOmisionTexto: string;
-}
+const OPCIONES_VALORACION: PercepcionEsfuerzo[] = [
+  'FACIL',
+  'ADECUADA',
+  'DIFICIL',
+  'NO_COMPLETADO',
+];
 
-interface EjercicioEditableLocal {
-  ejercicioEnSesionId: string;
-  percepcion: PercepcionEsfuerzo | null;
-  series: SerieEditableLocal[];
-}
-
-function construirEstadoEditableDesdeSesion(
+function construirPercepcionesDesdeSesion(
   sesion: VistaDetalleSesionDto,
-): Record<string, EjercicioEditableLocal> {
-  const mapa: Record<string, EjercicioEditableLocal> = {};
+): Record<string, PercepcionEsfuerzo | null> {
+  const mapa: Record<string, PercepcionEsfuerzo | null> = {};
   for (const ej of sesion.ejercicios) {
-    mapa[ej.id] = {
-      ejercicioEnSesionId: ej.id,
-      percepcion: ej.percepcion,
-      series: ej.series.map((s) => ({
-        ordinal: s.ordinal,
-        estado: s.estado,
-        cumplioObjetivo: s.cumplioObjetivo,
-        cargaKgTexto:
-          s.cargaKg !== null && s.cargaKg !== undefined
-            ? String(s.cargaKg)
-            : ej.admiteCarga && ej.cargaPrescritaKg !== null
-              ? String(ej.cargaPrescritaKg)
-              : '',
-        motivoOmisionTexto: s.motivoOmision ?? '',
-      })),
-    };
+    mapa[ej.id] = ej.percepcion;
   }
   return mapa;
 }
@@ -97,9 +75,23 @@ function formatearPercepcion(percepcion: PercepcionEsfuerzo | null): string {
       return 'Adecuada';
     case 'DIFICIL':
       return 'Difícil';
+    case 'NO_COMPLETADO':
+      return 'No completado';
     default:
       return 'Sin informar';
   }
+}
+
+function claseBotonPercepcion(opcion: PercepcionEsfuerzo, seleccionada: boolean): string {
+  const variante =
+    opcion === 'FACIL'
+      ? 'percepcion-btn-facil'
+      : opcion === 'ADECUADA'
+        ? 'percepcion-btn-adecuada'
+        : opcion === 'DIFICIL'
+          ? 'percepcion-btn-dificil'
+          : 'percepcion-btn-no-completado';
+  return `percepcion-btn ${variante}${seleccionada ? ' percepcion-btn-selected' : ''}`;
 }
 
 function estilosBadgeSemaforo(color: ColorSemaforo | null): React.CSSProperties {
@@ -135,6 +127,20 @@ function estilosBadgeSemaforo(color: ColorSemaforo | null): React.CSSProperties 
   };
 }
 
+function sanitizarMensajeError(err: unknown, fallback: string): string {
+  const crudo = err instanceof Error ? err.message : '';
+  const limpio = crudo.trim();
+  if (!limpio) return fallback;
+  if (
+    /SQLSTATE|ER_CHECK_CONSTRAINT|SELECTs+|UPDATEs+|INSERTs+|QueryFailedError|TypeORM|stack/i.test(
+      limpio,
+    )
+  ) {
+    return fallback;
+  }
+  return limpio;
+}
+
 function iconoSemaforo(color: ColorSemaforo | null): string {
   if (color === 'VERDE') return '🟢';
   if (color === 'AMARILLO') return '🟡';
@@ -150,10 +156,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
   onSesionExpirada,
 }) => {
   const [sesion, setSesion] = useState<VistaDetalleSesionDto>(sesionInicial);
-  const [edicionPorEjercicio, setEdicionPorEjercicio] = useState<
-    Record<string, EjercicioEditableLocal>
-  >(() => construirEstadoEditableDesdeSesion(sesionInicial));
+  const [percepcionPorEjercicio, setPercepcionPorEjercicio] = useState<
+    Record<string, PercepcionEsfuerzo | null>
+  >(() => construirPercepcionesDesdeSesion(sesionInicial));
   const [hayCambiosSinGuardar, setHayCambiosSinGuardar] = useState(false);
+  const [resaltarFaltantesFinalizacion, setResaltarFaltantesFinalizacion] = useState(false);
 
   const [guardandoAvance, setGuardandoAvance] = useState(false);
   const [finalizando, setFinalizando] = useState(false);
@@ -199,9 +206,25 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
   };
 
   useEffect(() => {
-    setSesion(sesionInicial);
-    setEdicionPorEjercicio(construirEstadoEditableDesdeSesion(sesionInicial));
-    setHayCambiosSinGuardar(false);
+    setSesion((prevSesion) => {
+      const mismaSesionEnCurso =
+        prevSesion.id === sesionInicial.id && sesionInicial.estado === 'EN_CURSO';
+      if (mismaSesionEnCurso) {
+        setPercepcionPorEjercicio((prevPercepciones) => {
+          const desdeServidor = construirPercepcionesDesdeSesion(sesionInicial);
+          const combinadas: Record<string, PercepcionEsfuerzo | null> = {};
+          for (const ej of sesionInicial.ejercicios) {
+            combinadas[ej.id] = prevPercepciones[ej.id] ?? desdeServidor[ej.id] ?? null;
+          }
+          return combinadas;
+        });
+      } else {
+        setPercepcionPorEjercicio(construirPercepcionesDesdeSesion(sesionInicial));
+        setHayCambiosSinGuardar(false);
+        setResaltarFaltantesFinalizacion(false);
+      }
+      return sesionInicial;
+    });
   }, [sesionInicial]);
 
   useEffect(() => {
@@ -218,230 +241,26 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
   const esEnCurso = sesion.estado === 'EN_CURSO';
 
-  const marcarSerieRealizada = (
-    ejercicioId: string,
-    ordinal: number,
-    admiteCarga: boolean,
-    cargaPrescritaKg: number | null,
-  ) => {
-    if (!esEnCurso) return;
-    setErrorOperacion(null);
-    setMensajeExito(null);
-    setHayCambiosSinGuardar(true);
-
-    setEdicionPorEjercicio((prev) => {
-      const actual = prev[ejercicioId];
-      if (!actual) return prev;
-      return {
-        ...prev,
-        [ejercicioId]: {
-          ...actual,
-          series: actual.series.map((s) => {
-            if (s.ordinal !== ordinal) return s;
-            const cargaPorDefecto = admiteCarga
-              ? s.cargaKgTexto.trim() !== ''
-                ? s.cargaKgTexto
-                : cargaPrescritaKg !== null
-                  ? String(cargaPrescritaKg)
-                  : ''
-              : '0';
-            return {
-              ...s,
-              estado: 'REALIZADA',
-              cumplioObjetivo: s.cumplioObjetivo ?? true,
-              cargaKgTexto: cargaPorDefecto,
-              motivoOmisionTexto: '',
-            };
-          }),
-        },
-      };
-    });
-  };
-
-  const marcarSerieOmitida = (ejercicioId: string, ordinal: number) => {
-    if (!esEnCurso) return;
-    setErrorOperacion(null);
-    setMensajeExito(null);
-    setHayCambiosSinGuardar(true);
-
-    setEdicionPorEjercicio((prev) => {
-      const actual = prev[ejercicioId];
-      if (!actual) return prev;
-      const nuevasSeries = actual.series.map((s) =>
-        s.ordinal === ordinal
-          ? {
-              ...s,
-              estado: 'OMITIDA' as EstadoSerie,
-              cumplioObjetivo: null,
-              cargaKgTexto: '',
-            }
-          : s,
-      );
-      const quedaAlgunaRealizada = nuevasSeries.some((s) => s.estado === 'REALIZADA');
-      return {
-        ...prev,
-        [ejercicioId]: {
-          ...actual,
-          percepcion: quedaAlgunaRealizada ? actual.percepcion : null,
-          series: nuevasSeries,
-        },
-      };
-    });
-  };
-
-  const desmarcarSerie = (ejercicioId: string, ordinal: number) => {
-    if (!esEnCurso) return;
-    setErrorOperacion(null);
-    setMensajeExito(null);
-    setHayCambiosSinGuardar(true);
-
-    setEdicionPorEjercicio((prev) => {
-      const actual = prev[ejercicioId];
-      if (!actual) return prev;
-      const nuevasSeries = actual.series.map((s) =>
-        s.ordinal === ordinal
-          ? {
-              ...s,
-              estado: 'PENDIENTE' as EstadoSerie,
-              cumplioObjetivo: null,
-              cargaKgTexto: '',
-              motivoOmisionTexto: '',
-            }
-          : s,
-      );
-      const quedaAlgunaRealizada = nuevasSeries.some((s) => s.estado === 'REALIZADA');
-      return {
-        ...prev,
-        [ejercicioId]: {
-          ...actual,
-          percepcion: quedaAlgunaRealizada ? actual.percepcion : null,
-          series: nuevasSeries,
-        },
-      };
-    });
-  };
-
-  const cambiarCumplioObjetivoSerie = (ejercicioId: string, ordinal: number, cumplio: boolean) => {
-    if (!esEnCurso) return;
-    setErrorOperacion(null);
-    setMensajeExito(null);
-    setHayCambiosSinGuardar(true);
-
-    setEdicionPorEjercicio((prev) => {
-      const actual = prev[ejercicioId];
-      if (!actual) return prev;
-      return {
-        ...prev,
-        [ejercicioId]: {
-          ...actual,
-          series: actual.series.map((s) =>
-            s.ordinal === ordinal ? { ...s, cumplioObjetivo: cumplio } : s,
-          ),
-        },
-      };
-    });
-  };
-
-  const cambiarCargaSerieTexto = (ejercicioId: string, ordinal: number, nuevoTexto: string) => {
-    if (!esEnCurso) return;
-    setErrorOperacion(null);
-    setMensajeExito(null);
-    setHayCambiosSinGuardar(true);
-
-    setEdicionPorEjercicio((prev) => {
-      const actual = prev[ejercicioId];
-      if (!actual) return prev;
-      return {
-        ...prev,
-        [ejercicioId]: {
-          ...actual,
-          series: actual.series.map((s) =>
-            s.ordinal === ordinal ? { ...s, cargaKgTexto: nuevoTexto } : s,
-          ),
-        },
-      };
-    });
-  };
-
-  const cambiarMotivoOmisionSerie = (ejercicioId: string, ordinal: number, nuevoMotivo: string) => {
-    if (!esEnCurso) return;
-    setErrorOperacion(null);
-    setMensajeExito(null);
-    setHayCambiosSinGuardar(true);
-
-    setEdicionPorEjercicio((prev) => {
-      const actual = prev[ejercicioId];
-      if (!actual) return prev;
-      return {
-        ...prev,
-        [ejercicioId]: {
-          ...actual,
-          series: actual.series.map((s) =>
-            s.ordinal === ordinal ? { ...s, motivoOmisionTexto: nuevoMotivo } : s,
-          ),
-        },
-      };
-    });
-  };
-
   const cambiarPercepcionEjercicio = (ejercicioId: string, nuevaPercepcion: PercepcionEsfuerzo) => {
     if (!esEnCurso) return;
     setErrorOperacion(null);
     setMensajeExito(null);
     setHayCambiosSinGuardar(true);
-
-    setEdicionPorEjercicio((prev) => {
-      const actual = prev[ejercicioId];
-      if (!actual) return prev;
-      return {
-        ...prev,
-        [ejercicioId]: {
-          ...actual,
-          percepcion: nuevaPercepcion,
-        },
-      };
-    });
+    setPercepcionPorEjercicio((prev) => ({
+      ...prev,
+      [ejercicioId]: nuevaPercepcion,
+    }));
   };
 
   const construirPayloadAvance = (): EntradaEjercicioAvanceDto[] => {
-    return sesion.ejercicios.map((ej) => {
-      const local = edicionPorEjercicio[ej.id];
-      if (!local) {
-        return {
-          ejercicioEnSesionId: ej.id,
-          percepcion: ej.percepcion,
-          series: ej.series.map((s) => ({
-            ordinal: s.ordinal,
-            estado: s.estado,
-            cumplioObjetivo: s.cumplioObjetivo,
-            cargaKg: s.cargaKg,
-            motivoOmision: s.motivoOmision,
-          })),
-        };
-      }
-
-      return {
-        ejercicioEnSesionId: ej.id,
-        percepcion: local.percepcion,
-        series: local.series.map((s) => ({
-          ordinal: s.ordinal,
-          estado: s.estado,
-          cumplioObjetivo: s.estado === 'REALIZADA' ? s.cumplioObjetivo : null,
-          cargaKg:
-            s.estado === 'REALIZADA'
-              ? ej.admiteCarga
-                ? s.cargaKgTexto.trim() === ''
-                  ? null
-                  : s.cargaKgTexto.trim()
-                : 0
-              : null,
-          motivoOmision: s.estado === 'OMITIDA' ? s.motivoOmisionTexto : null,
-        })),
-      };
-    });
+    return sesion.ejercicios.map((ej) => ({
+      ejercicioEnSesionId: ej.id,
+      percepcion: percepcionPorEjercicio[ej.id] ?? null,
+    }));
   };
 
   const manejarGuardarAvance = async (): Promise<boolean> => {
+    if (guardandoAvance || finalizando || cancelando) return false;
     setGuardandoAvance(true);
     setErrorOperacion(null);
     setMensajeExito(null);
@@ -452,7 +271,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         ejercicios: construirPayloadAvance(),
       });
       setSesion(actualizada);
-      setEdicionPorEjercicio(construirEstadoEditableDesdeSesion(actualizada));
+      setPercepcionPorEjercicio(construirPercepcionesDesdeSesion(actualizada));
       setHayCambiosSinGuardar(false);
       setMensajeExito('Avance de la sesión guardado correctamente.');
       onActualizarSesion(actualizada);
@@ -463,7 +282,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         return false;
       }
       setErrorOperacion(
-        err instanceof Error ? err.message : 'No se pudo guardar el avance de la sesión.',
+        sanitizarMensajeError(err, 'No se pudo guardar el avance de la sesión. Intentá nuevamente.'),
       );
       return false;
     } finally {
@@ -472,6 +291,23 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
   };
 
   const manejarFinalizar = async () => {
+    if (guardandoAvance || finalizando || cancelando) return;
+
+    const ejerciciosSinValorar = sesion.ejercicios.filter(
+      (ej) => (percepcionPorEjercicio[ej.id] ?? null) === null,
+    );
+
+    if (ejerciciosSinValorar.length > 0) {
+      setResaltarFaltantesFinalizacion(true);
+      setMensajeExito(null);
+      setErrorOperacion(
+        `Falta completar la valoración final en: ${ejerciciosSinValorar
+          .map((ej) => `#${ej.orden} ${ej.nombreEjercicio}`)
+          .join(', ')}.`,
+      );
+      return;
+    }
+
     setFinalizando(true);
     setErrorOperacion(null);
     setMensajeExito(null);
@@ -482,10 +318,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         ejercicios: construirPayloadAvance(),
       });
       setSesion(finalizada);
-      setEdicionPorEjercicio(construirEstadoEditableDesdeSesion(finalizada));
+      setPercepcionPorEjercicio(construirPercepcionesDesdeSesion(finalizada));
       setHayCambiosSinGuardar(false);
+      setResaltarFaltantesFinalizacion(false);
       setMensajeExito(
-        '¡Entrenamiento finalizado! Revisá el resultado del semáforo de cada ejercicio.',
+        '¡Entrenamiento finalizado! Revisá el semáforo de rendimiento según tu autovaloración.',
       );
       onActualizarSesion(finalizada);
     } catch (err) {
@@ -494,7 +331,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         return;
       }
       setErrorOperacion(
-        err instanceof Error ? err.message : 'No se pudo finalizar el entrenamiento.',
+        sanitizarMensajeError(
+          err,
+          'No se pudo finalizar el entrenamiento. Revisá tus respuestas e intentá nuevamente.',
+        ),
       );
     } finally {
       setFinalizando(false);
@@ -513,7 +353,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         revisionEsperada: sesion.revision,
       });
       setSesion(cancelada);
-      setEdicionPorEjercicio(construirEstadoEditableDesdeSesion(cancelada));
+      setPercepcionPorEjercicio(construirPercepcionesDesdeSesion(cancelada));
       setHayCambiosSinGuardar(false);
       setMostrarModalCancelar(false);
       setMotivoCancelacionTexto('');
@@ -551,6 +391,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
       className="card form-stack alumno-entrenamiento-view"
       data-testid="alumno-entrenamiento-section"
     >
+      <VolverButton
+        etiqueta="Volver a mis planes"
+        onClick={intentarVolver}
+        testId="volver-desde-sesion-btn"
+      />
       <div className="list-header">
         <div>
           <div className="badge-system">
@@ -584,14 +429,6 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
           >
             {formatearEstadoSesion(sesion.estado)}
           </span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={intentarVolver}
-            data-testid="volver-desde-sesion-btn"
-          >
-            ← Volver a mis planes
-          </button>
         </div>
       </div>
 
@@ -604,10 +441,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         >
           <strong>Modalidad Circuito por Bloques (Semana {sesion.semanaSeleccionada ?? 1})</strong>
           <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem' }}>
-            1 vuelta consiste en realizar 1 serie de cada ejercicio del bloque en el orden
-            prescrito. Las micropausas entre vueltas, las macropausas entre bloques y el RIR
-            objetivo son indicaciones informativas: no imponen cronómetros bloqueantes ni alteran el
-            cálculo del semáforo de ejecución.
+            Consultá los ejercicios de cada estructura en el orden del plan. Las pausas y el RIR
+            objetivo son indicaciones informativas: no imponen cronómetros bloqueantes. Al finalizar
+            el entrenamiento, completá tu autovaloración de cada ejercicio para generar el semáforo.
           </p>
         </div>
       )}
@@ -671,7 +507,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         </div>
       )}
 
-      {/* Resumen final de semáforo cuando la sesión está FINALIZADA (MCA-07.5) */}
+      {/* Resumen final de semáforo cuando la sesión está FINALIZADA */}
       {sesion.estado === 'FINALIZADA' && (
         <div className="account-summary" data-testid="sesion-resumen-final">
           <div className="summary-row">
@@ -704,15 +540,14 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         />
       ) : null}
 
-      {/* Lista de ocurrencias de ejercicios en la sesión */}
+      {/* Rutina de consulta y valoración final por ejercicio */}
       {sesion.modalidad === 'CIRCUITO_SEMANAL' ? (
-        /* Organización por Estructura y Vueltas: Bloque → Vuelta → Ejercicios (HU-06/HU-07 circuitos) */
+        /* Organización por Estructura y Vueltas: Bloque → Vuelta → Ejercicios (consulta) + Valoración final */
         <div className="form-stack" data-testid="entrenamiento-circuito-container">
           {(['E1', 'E2', 'E3'] as const)
             .filter((bloque) => sesion.ejercicios.some((e) => (e.bloque ?? 'E1') === bloque))
             .map((bloque, bIdx, arrBloques) => {
               const ejsBloque = sesion.ejercicios.filter((e) => (e.bloque ?? 'E1') === bloque);
-              const totalVueltas = Math.max(...ejsBloque.map((e) => e.cantidadSeries), 1);
               const micropausa = ejsBloque[0]?.micropausaSegundos ?? 0;
               const macropausa = ejsBloque[0]?.macropausaSegundos ?? 0;
               const esUltimoBloque = bIdx === arrBloques.length - 1;
@@ -723,7 +558,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                   className="card form-stack entrenamiento-bloque-card"
                   data-testid={`sesion-bloque-card-${bloque}`}
                 >
-                  {/* Cabecera del Bloque */}
+                  {/* Cabecera compacta de la Estructura */}
                   <div className="list-header entrenamiento-bloque-header">
                     <div>
                       <div className="profesor-title-row">
@@ -731,455 +566,123 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                           Estructura {bloque}
                         </span>
                         <span className="card-helper" style={{ fontSize: '0.9rem' }}>
-                          {ejsBloque.length} ejercicio(s) • {totalVueltas} vuelta(s)
+                          {ejsBloque.length} ejercicio(s)
                         </span>
                       </div>
                       <p className="card-helper" style={{ margin: '0.35rem 0 0 0' }}>
-                        ⏸ Micropausa entre vueltas: <strong>{micropausa} seg</strong>
+                        ⏸ Micropausa: <strong>{micropausa} seg</strong>
                         {!esUltimoBloque ? (
                           <>
                             {' '}
                             • ⏸ Macropausa al finalizar bloque: <strong>{macropausa} seg</strong>
                           </>
                         ) : (
-                          ' • Bloque final del entrenamiento (sin macropausa posterior)'
+                          ' • Bloque final del entrenamiento'
                         )}
                       </p>
                     </div>
                   </div>
 
-                  {/* Vueltas 1..totalVueltas dentro del Bloque */}
-                  <div className="form-stack" style={{ gap: '1.25rem' }}>
-                    {Array.from({ length: totalVueltas }, (_, i) => i + 1).map((numVuelta) => {
-                      const esUltimaVuelta = numVuelta === totalVueltas;
-
-                      // Estadísticas de checklist para esta vuelta
-                      const seriesVuelta = ejsBloque
-                        .map((ej) =>
-                          edicionPorEjercicio[ej.id]?.series.find((s) => s.ordinal === numVuelta),
-                        )
-                        .filter(Boolean) as SerieEditableLocal[];
-                      const completadasVuelta = seriesVuelta.filter(
-                        (s) => s.estado === 'REALIZADA' || s.estado === 'OMITIDA',
-                      ).length;
-                      const totalEjerciciosVuelta = ejsBloque.length;
-                      const vueltaCompleta = completadasVuelta === totalEjerciciosVuelta;
+                  {/* Ejercicios del día en esta estructura (una sola vez por ocurrencia) */}
+                  <div className="form-stack" style={{ gap: '0.75rem' }}>
+                    {ejsBloque.map((ej) => {
+                      const reproduciendoVideo = videoAbiertoId === ej.id;
 
                       return (
                         <div
-                          key={numVuelta}
-                          className="form-stack entrenamiento-vuelta-card"
-                          data-testid={`vuelta-${bloque}-${numVuelta}`}
+                          key={ej.id}
+                          className="profesor-item entrenamiento-ejercicio-card"
+                          data-testid={`rutina-ejercicio-${ej.orden}`}
                         >
-                          <div className="entrenamiento-vuelta-header">
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '0.6rem',
-                                flexWrap: 'wrap',
-                              }}
-                            >
-                              <span className="entrenamiento-vuelta-titulo">
-                                Estructura {bloque} — Vuelta #{numVuelta} de {totalVueltas}
-                              </span>
-                              <span
-                                className={`status-pill ${vueltaCompleta ? 'pill-active' : 'pill-info'}`}
-                                style={{ fontSize: '0.75rem' }}
-                                data-testid={`checklist-vuelta-${bloque}-${numVuelta}`}
-                              >
-                                {vueltaCompleta
-                                  ? '✓ Vuelta completada'
-                                  : `Checklist vuelta: ${completadasVuelta}/${totalEjerciciosVuelta} completados`}
-                              </span>
+                          <div className="list-header entrenamiento-ejercicio-header">
+                            <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+                              <div className="profesor-title-row">
+                                <span className="profesor-name entrenamiento-ejercicio-nombre">
+                                  #{ej.orden} • {ej.nombreEjercicio}
+                                </span>
+                                <span className="status-pill pill-info">{ej.grupoMuscular}</span>
+                                {ej.modalidad === 'REPETICIONES' && ej.rirObjetivo !== null && (
+                                  <span className="status-pill pill-info">
+                                    RIR objetivo: {ej.rirObjetivo}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="card-helper entrenamiento-prescripcion">
+                                <strong>Prescripción:</strong>{' '}
+                                {ej.modalidad === 'REPETICIONES'
+                                  ? `${ej.repeticionesPrescritas} repeticiones`
+                                  : `${ej.segundosPrescritos} segundos`}{' '}
+                                • {ej.cargaPrescritaTexto} (
+                                {formatearConvencionCarga(ej.admiteCarga, ej.convencionCarga)})
+                              </p>
+                              {ej.indicaciones && (
+                                <p className="card-helper entrenamiento-indicaciones">
+                                  <strong>Indicaciones:</strong> {ej.indicaciones}
+                                </p>
+                              )}
                             </div>
-                            <span className="status-pill pill-secondary">Vuelta #{numVuelta}</span>
                           </div>
 
-                          {/* Ejercicios del bloque para esta vuelta */}
-                          <div className="form-stack" style={{ gap: '0.75rem' }}>
-                            {ejsBloque.map((ej) => {
-                              const localEj = edicionPorEjercicio[ej.id];
-                              const seriesLocales = localEj?.series ?? [];
-                              const serie = seriesLocales.find((s) => s.ordinal === numVuelta);
-                              if (!serie) return null;
-
-                              const reproduciendoVideo =
-                                videoAbiertoId === `${ej.id}-v${numVuelta}`;
-                              const estaRealizada = serie.estado === 'REALIZADA';
-                              const estaOmitida = serie.estado === 'OMITIDA';
-
-                              return (
-                                <div
-                                  key={`${ej.id}-v${numVuelta}`}
-                                  className="profesor-item entrenamiento-ejercicio-card"
-                                  style={
-                                    estaRealizada
-                                      ? {
-                                          backgroundColor: '#f0fdf4',
-                                          borderColor: '#86efac',
-                                        }
-                                      : estaOmitida
-                                        ? {
-                                            backgroundColor: '#fef2f2',
-                                            borderColor: '#fca5a5',
-                                          }
-                                        : undefined
+                          {/* Video demostrativo opcional */}
+                          {ej.videoUrlEmbed && (
+                            <div className="entrenamiento-video-section">
+                              <div className="form-actions" style={{ margin: '0.25rem 0 0 0' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm entrenamiento-btn-video"
+                                  onClick={() =>
+                                    setVideoAbiertoId(reproduciendoVideo ? null : ej.id)
                                   }
-                                  data-testid={`sesion-ej-${ej.orden}-serie-${numVuelta}`}
                                 >
-                                  <div className="list-header entrenamiento-ejercicio-header">
-                                    <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                                      <div className="profesor-title-row">
-                                        <span className="profesor-name entrenamiento-ejercicio-nombre">
-                                          #{ej.orden} • {ej.nombreEjercicio}
-                                        </span>
-                                        <span className="status-pill pill-info">
-                                          {ej.grupoMuscular}
-                                        </span>
-                                        {ej.modalidad === 'REPETICIONES' &&
-                                          ej.rirObjetivo !== null && (
-                                            <span className="status-pill pill-info">
-                                              RIR objetivo: {ej.rirObjetivo}
-                                            </span>
-                                          )}
-                                      </div>
-                                      <p className="card-helper entrenamiento-prescripcion">
-                                        <strong>Prescripción:</strong>{' '}
-                                        {ej.modalidad === 'REPETICIONES'
-                                          ? `${ej.repeticionesPrescritas} repeticiones`
-                                          : `${ej.segundosPrescritos} segundos`}{' '}
-                                        • {ej.cargaPrescritaTexto} (
-                                        {formatearConvencionCarga(
-                                          ej.admiteCarga,
-                                          ej.convencionCarga,
-                                        )}
-                                        )
-                                      </p>
-                                      {ej.indicaciones && (
-                                        <p className="card-helper entrenamiento-indicaciones">
-                                          <strong>Indicaciones:</strong> {ej.indicaciones}
-                                        </p>
-                                      )}
-                                    </div>
-
-                                    {/* Checklist: Estado y acciones de la serie en esta vuelta */}
-                                    <div className="entrenamiento-serie-actions">
-                                      <span
-                                        className={`status-pill ${
-                                          estaRealizada
-                                            ? 'pill-active'
-                                            : estaOmitida
-                                              ? 'pill-inactive'
-                                              : 'pill-pending'
-                                        }`}
-                                        data-testid={`estado-serie-${ej.orden}-${serie.ordinal}`}
-                                      >
-                                        {serie.estado}
-                                      </span>
-
-                                      {esEnCurso && (
-                                        <div
-                                          className="form-actions"
-                                          style={{ margin: 0, gap: '0.4rem' }}
-                                        >
-                                          <button
-                                            type="button"
-                                            className="btn btn-sm"
-                                            style={{
-                                              backgroundColor: estaRealizada
-                                                ? '#059669'
-                                                : '#ecfdf5',
-                                              color: estaRealizada ? '#ffffff' : '#047857',
-                                              border: estaRealizada
-                                                ? '1px solid #047857'
-                                                : '1px solid #6ee7b7',
-                                              fontWeight: 700,
-                                              cursor: 'pointer',
-                                            }}
-                                            onClick={() =>
-                                              marcarSerieRealizada(
-                                                ej.id,
-                                                serie.ordinal,
-                                                ej.admiteCarga,
-                                                ej.cargaPrescritaKg,
-                                              )
-                                            }
-                                            data-testid={`btn-serie-realizada-${ej.orden}-${serie.ordinal}`}
-                                            title={
-                                              estaRealizada
-                                                ? 'Serie completada en el checklist'
-                                                : 'Tildar serie como realizada en el checklist'
-                                            }
-                                          >
-                                            {estaRealizada ? '✓ Realizada' : '☐ Tildar realizada'}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="btn btn-sm"
-                                            style={{
-                                              backgroundColor: estaOmitida ? '#dc2626' : '#fef2f2',
-                                              color: estaOmitida ? '#ffffff' : '#b91c1c',
-                                              border: estaOmitida
-                                                ? '1px solid #b91c1c'
-                                                : '1px solid #fca5a5',
-                                              fontWeight: 600,
-                                              cursor: 'pointer',
-                                            }}
-                                            onClick={() => marcarSerieOmitida(ej.id, serie.ordinal)}
-                                            data-testid={`btn-serie-omitida-${ej.orden}-${serie.ordinal}`}
-                                            title={estaOmitida ? 'Serie omitida' : 'Omitir serie'}
-                                          >
-                                            {estaOmitida ? '✕ Omitida' : '✕ Omitir'}
-                                          </button>
-                                          {(estaRealizada || estaOmitida) && (
-                                            <button
-                                              type="button"
-                                              className="btn btn-sm btn-outline entrenamiento-btn-outline"
-                                              style={{
-                                                padding: '0.3rem 0.55rem',
-                                                fontSize: '0.75rem',
-                                              }}
-                                              onClick={() => desmarcarSerie(ej.id, serie.ordinal)}
-                                              data-testid={`btn-serie-desmarcar-${ej.orden}-${serie.ordinal}`}
-                                              title="Volver a estado pendiente"
-                                            >
-                                              ↩ Desmarcar
-                                            </button>
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Video demostrativo opcional */}
-                                  {ej.videoUrlEmbed && (
-                                    <div className="entrenamiento-video-section">
-                                      <div
-                                        className="form-actions"
-                                        style={{ margin: '0.25rem 0 0 0' }}
-                                      >
-                                        <button
-                                          type="button"
-                                          className="btn btn-secondary btn-sm entrenamiento-btn-video"
-                                          onClick={() =>
-                                            setVideoAbiertoId(
-                                              reproduciendoVideo ? null : `${ej.id}-v${numVuelta}`,
-                                            )
-                                          }
-                                        >
-                                          {reproduciendoVideo ? 'Ocultar video' : 'Ver video'}
-                                        </button>
-                                        {ej.videoUrlExterna && (
-                                          <a
-                                            href={ej.videoUrlExterna}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="btn btn-outline btn-sm entrenamiento-link-youtube"
-                                          >
-                                            Abrir en YouTube ↗
-                                          </a>
-                                        )}
-                                      </div>
-                                      {reproduciendoVideo && (
-                                        <div style={{ marginTop: '0.5rem' }}>
-                                          <iframe
-                                            title={`Video de ${ej.nombreEjercicio}`}
-                                            src={ej.videoUrlEmbed}
-                                            width="100%"
-                                            height="220"
-                                            style={{ border: 0, borderRadius: '6px' }}
-                                            allowFullScreen
-                                          />
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  {/* Serie REALIZADA */}
-                                  {serie.estado === 'REALIZADA' && (
-                                    <div className="entrenamiento-serie-registro entrenamiento-serie-realizada">
-                                      {esEnCurso ? (
-                                        <div className="entrenamiento-registro-inputs">
-                                          <div
-                                            className="form-field entrenamiento-form-field"
-                                            style={{ minWidth: '200px', margin: 0 }}
-                                          >
-                                            <label htmlFor={`cumplio-${ej.id}-${serie.ordinal}`}>
-                                              ¿Cumplió{' '}
-                                              {ej.modalidad === 'REPETICIONES'
-                                                ? `${ej.repeticionesPrescritas} reps`
-                                                : `${ej.segundosPrescritos} seg`}
-                                              ?
-                                            </label>
-                                            <select
-                                              id={`cumplio-${ej.id}-${serie.ordinal}`}
-                                              className="entrenamiento-control"
-                                              value={serie.cumplioObjetivo === false ? 'NO' : 'SI'}
-                                              onChange={(e) =>
-                                                cambiarCumplioObjetivoSerie(
-                                                  ej.id,
-                                                  serie.ordinal,
-                                                  e.target.value === 'SI',
-                                                )
-                                              }
-                                              data-testid={`select-cumplio-${ej.orden}-${serie.ordinal}`}
-                                            >
-                                              <option value="SI">Sí, alcanzó lo prescrito</option>
-                                              <option value="NO">No alcanzó lo prescrito</option>
-                                            </select>
-                                          </div>
-
-                                          {ej.admiteCarga ? (
-                                            <div
-                                              className="form-field entrenamiento-form-field"
-                                              style={{ minWidth: '150px', margin: 0 }}
-                                            >
-                                              <label htmlFor={`carga-${ej.id}-${serie.ordinal}`}>
-                                                Carga realizada (kg)
-                                              </label>
-                                              <input
-                                                id={`carga-${ej.id}-${serie.ordinal}`}
-                                                type="text"
-                                                inputMode="decimal"
-                                                className="entrenamiento-control"
-                                                placeholder="Ej: 60"
-                                                value={serie.cargaKgTexto}
-                                                onChange={(e) =>
-                                                  cambiarCargaSerieTexto(
-                                                    ej.id,
-                                                    serie.ordinal,
-                                                    e.target.value,
-                                                  )
-                                                }
-                                                data-testid={`input-carga-${ej.orden}-${serie.ordinal}`}
-                                              />
-                                            </div>
-                                          ) : (
-                                            <span
-                                              className="card-helper"
-                                              style={{ fontSize: '0.8rem', alignSelf: 'center' }}
-                                            >
-                                              Sin carga externa (0 kg).
-                                            </span>
-                                          )}
-                                        </div>
-                                      ) : (
-                                        <p
-                                          className="card-helper"
-                                          style={{ margin: 0, fontSize: '0.85rem' }}
-                                        >
-                                          Cumplimiento:{' '}
-                                          <strong style={{ color: 'var(--text-primary)' }}>
-                                            {serie.cumplioObjetivo
-                                              ? 'Sí cumplió el objetivo'
-                                              : 'No alcanzó el objetivo'}
-                                          </strong>{' '}
-                                          • Carga utilizada:{' '}
-                                          <strong style={{ color: 'var(--text-primary)' }}>
-                                            {serie.cargaKgTexto !== ''
-                                              ? `${serie.cargaKgTexto} kg`
-                                              : '0 kg'}
-                                          </strong>
-                                        </p>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  {/* Serie OMITIDA */}
-                                  {serie.estado === 'OMITIDA' && (
-                                    <div className="entrenamiento-serie-registro entrenamiento-serie-omitida">
-                                      {esEnCurso ? (
-                                        <div
-                                          className="form-field entrenamiento-form-field"
-                                          style={{ margin: 0, width: '100%' }}
-                                        >
-                                          <label htmlFor={`motivo-${ej.id}-${serie.ordinal}`}>
-                                            Motivo de omisión (obligatorio, 1 a 500 caracteres)
-                                          </label>
-                                          <input
-                                            id={`motivo-${ej.id}-${serie.ordinal}`}
-                                            type="text"
-                                            maxLength={500}
-                                            className="entrenamiento-control"
-                                            placeholder="Ej: Fatiga o molestia"
-                                            value={serie.motivoOmisionTexto}
-                                            onChange={(e) =>
-                                              cambiarMotivoOmisionSerie(
-                                                ej.id,
-                                                serie.ordinal,
-                                                e.target.value,
-                                              )
-                                            }
-                                            data-testid={`input-motivo-omision-${ej.orden}-${serie.ordinal}`}
-                                          />
-                                        </div>
-                                      ) : (
-                                        <p
-                                          className="card-helper"
-                                          style={{ margin: 0, fontSize: '0.85rem' }}
-                                        >
-                                          Motivo de omisión:{' '}
-                                          <strong style={{ color: 'var(--text-primary)' }}>
-                                            {serie.motivoOmisionTexto || 'Sin motivo'}
-                                          </strong>
-                                        </p>
-                                      )}
-                                    </div>
-                                  )}
+                                  {reproduciendoVideo ? 'Ocultar video' : 'Ver video'}
+                                </button>
+                                {ej.videoUrlExterna && (
+                                  <a
+                                    href={ej.videoUrlExterna}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn btn-outline btn-sm entrenamiento-link-youtube"
+                                  >
+                                    Abrir en YouTube ↗
+                                  </a>
+                                )}
+                              </div>
+                              {reproduciendoVideo && (
+                                <div style={{ marginTop: '0.5rem' }}>
+                                  <iframe
+                                    title={`Video de ${ej.nombreEjercicio}`}
+                                    src={ej.videoUrlEmbed}
+                                    width="100%"
+                                    height="220"
+                                    style={{ border: 0, borderRadius: '6px' }}
+                                    allowFullScreen
+                                  />
                                 </div>
-                              );
-                            })}
-                          </div>
-
-                          {/* Pausa posterior a la Vuelta (informativa, no bloqueante) */}
-                          {!esUltimaVuelta ? (
-                            <div
-                              className="account-summary entrenamiento-pausa-card entrenamiento-micropausa"
-                              data-testid={`micropausa-${bloque}-vuelta-${numVuelta}`}
-                            >
-                              <span className="entrenamiento-pausa-titulo">
-                                ⏸ Micropausa post-Vuelta {numVuelta}: {micropausa} segundos de
-                                descanso
-                              </span>
-                              <span className="entrenamiento-pausa-desc">
-                                (Pausa informativa antes de la Vuelta {numVuelta + 1})
-                              </span>
+                              )}
                             </div>
-                          ) : !esUltimoBloque ? (
-                            <div
-                              className="account-summary entrenamiento-pausa-card entrenamiento-macropausa"
-                              data-testid={`macropausa-${bloque}`}
-                            >
-                              <span className="entrenamiento-pausa-titulo">
-                                ⏸ Macropausa post-Estructura {bloque}: {macropausa} segundos de
-                                descanso
-                              </span>
-                              <span className="entrenamiento-pausa-desc">
-                                (Pausa informativa antes del siguiente bloque)
-                              </span>
-                            </div>
-                          ) : null}
+                          )}
                         </div>
                       );
                     })}
                   </div>
 
-                  {/* Sección de Percepción de esfuerzo y Semáforo por ejercicio en el Bloque */}
+                  {/* Sección de Autovaloración final y Semáforo de rendimiento por ejercicio en el Bloque */}
                   <div className="form-stack entrenamiento-percepcion-bloque">
-                    <h4>Percepción y Rendimiento — Estructura {bloque}</h4>
+                    <h4>Valoración final y Semáforo de rendimiento — Estructura {bloque}</h4>
+                    <p className="card-helper" style={{ margin: 0 }}>
+                      Indicá cómo resultó cada ejercicio al completar el bloque. Esta autovaloración
+                      define el semáforo al finalizar: Fácil o Adecuada (Verde), Difícil (Amarillo)
+                      o No completado (Rojo).
+                    </p>
                     {ejsBloque.map((ej) => {
-                      const localEj = edicionPorEjercicio[ej.id];
-                      const seriesLocales = localEj?.series ?? [];
-                      const percepcionLocal = localEj ? localEj.percepcion : ej.percepcion;
-                      const tieneAlgunaRealizada = seriesLocales.some(
-                        (s) => s.estado === 'REALIZADA',
-                      );
+                      const percepcionLocal = percepcionPorEjercicio[ej.id] ?? null;
+                      const faltaValoracion =
+                        esEnCurso && resaltarFaltantesFinalizacion && percepcionLocal === null;
 
                       return (
                         <div
                           key={`percepcion-${ej.id}`}
-                          className="card form-stack entrenamiento-percepcion-card"
+                          className={`card form-stack entrenamiento-percepcion-card${faltaValoracion ? ' percepcion-faltante' : ''}`}
                           data-testid={`sesion-ejercicio-card-${ej.orden}`}
                         >
                           <div className="list-header" style={{ marginBottom: 0 }}>
@@ -1188,7 +691,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                 #{ej.orden} • {ej.nombreEjercicio}
                               </span>
                               {ej.semaforo && (
-                                <div style={{ marginTop: '0.25rem' }}>
+                                <div className="entrenamiento-semaforo-row">
+                                  <span className="entrenamiento-semaforo-label">
+                                    Semáforo de rendimiento:
+                                  </span>
                                   <span
                                     className="status-pill"
                                     style={estilosBadgeSemaforo(ej.semaforo.color)}
@@ -1200,40 +706,45 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               )}
                             </div>
 
-                            {/* Percepción del ejercicio */}
+                            {/* Autovaloración del ejercicio */}
                             <div
                               className="account-summary entrenamiento-percepcion-controls"
                               data-testid={`percepcion-container-ej-${ej.orden}`}
                             >
-                              <span className="entrenamiento-percepcion-label">Percepción:</span>
+                              <span className="entrenamiento-percepcion-label">
+                                Percepción de dificultad:
+                              </span>
                               {esEnCurso ? (
                                 <div
                                   className="form-actions"
-                                  style={{ display: 'inline-flex', margin: 0, gap: '0.35rem' }}
+                                  role="group"
+                                  aria-label={`Percepción de dificultad para ${ej.nombreEjercicio}`}
+                                  style={{ display: 'inline-flex', margin: 0, gap: '0.4rem' }}
                                 >
-                                  {(['FACIL', 'ADECUADA', 'DIFICIL'] as PercepcionEsfuerzo[]).map(
-                                    (opcion) => (
+                                  {OPCIONES_VALORACION.map((opcion) => {
+                                    const seleccionada = percepcionLocal === opcion;
+                                    return (
                                       <button
                                         key={opcion}
                                         type="button"
-                                        className={`btn btn-sm ${
-                                          percepcionLocal === opcion
-                                            ? 'btn-primary'
-                                            : 'btn-secondary entrenamiento-btn-secondary'
-                                        }`}
-                                        style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
-                                        disabled={!tieneAlgunaRealizada}
+                                        className={claseBotonPercepcion(opcion, seleccionada)}
+                                        aria-pressed={seleccionada}
                                         onClick={() => cambiarPercepcionEjercicio(ej.id, opcion)}
                                         data-testid={`btn-percepcion-${ej.orden}-${opcion}`}
                                       >
-                                        {formatearPercepcion(opcion)}
+                                        {seleccionada && (
+                                          <span className="percepcion-btn-check" aria-hidden="true">
+                                            ✓
+                                          </span>
+                                        )}
+                                        <span>{formatearPercepcion(opcion)}</span>
                                       </button>
-                                    ),
-                                  )}
+                                    );
+                                  })}
                                 </div>
                               ) : (
                                 <span
-                                  className="status-pill pill-info"
+                                  className="status-pill pill-secondary"
                                   data-testid={`percepcion-lectura-ej-${ej.orden}`}
                                 >
                                   {formatearPercepcion(percepcionLocal)}
@@ -1242,7 +753,13 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                             </div>
                           </div>
 
-                          {/* Explicación semáforo si finalizada */}
+                          {faltaValoracion && (
+                            <span className="entrenamiento-campo-faltante">
+                              Seleccioná una valoración para este ejercicio antes de finalizar.
+                            </span>
+                          )}
+
+                          {/* Explicación semáforo */}
                           {ej.semaforo && (
                             <div
                               className="account-summary"
@@ -1253,7 +770,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               }}
                               data-testid={`semaforo-explicacion-ej-${ej.orden}`}
                             >
-                              <strong>Resultado ({ej.semaforo.texto}):</strong>{' '}
+                              <strong>Semáforo de rendimiento ({ej.semaforo.texto}):</strong>{' '}
                               {ej.semaforo.explicacion}
                             </div>
                           )}
@@ -1266,19 +783,18 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
             })}
         </div>
       ) : (
-        /* Presentación individual original (legado) */
+        /* Presentación individual (consulta de rutina + valoración final por ejercicio) */
         <div className="form-stack">
           {sesion.ejercicios.map((ej) => {
-            const localEj = edicionPorEjercicio[ej.id];
-            const seriesLocales = localEj?.series ?? [];
-            const percepcionLocal = localEj ? localEj.percepcion : ej.percepcion;
-            const tieneAlgunaRealizada = seriesLocales.some((s) => s.estado === 'REALIZADA');
+            const percepcionLocal = percepcionPorEjercicio[ej.id] ?? null;
             const reproduciendoVideo = videoAbiertoId === ej.id;
+            const faltaValoracion =
+              esEnCurso && resaltarFaltantesFinalizacion && percepcionLocal === null;
 
             return (
               <div
                 key={ej.id}
-                className="card form-stack entrenamiento-bloque-card"
+                className={`card form-stack entrenamiento-bloque-card${faltaValoracion ? ' percepcion-faltante' : ''}`}
                 data-testid={`sesion-ejercicio-card-${ej.orden}`}
               >
                 <div className="list-header entrenamiento-bloque-header">
@@ -1293,7 +809,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                       className="card-helper entrenamiento-prescripcion"
                       style={{ marginTop: '0.25rem' }}
                     >
-                      <strong>Prescripción:</strong> {ej.cantidadSeries} series ×{' '}
+                      <strong>Prescripción:</strong>{' '}
                       {ej.modalidad === 'REPETICIONES'
                         ? `${ej.repeticionesPrescritas} repeticiones`
                         : `${ej.segundosPrescritos} segundos`}{' '}
@@ -1315,6 +831,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                       gap: '0.25rem',
                     }}
                   >
+                    <span className="entrenamiento-semaforo-label">Semáforo de rendimiento</span>
                     <span
                       className="status-pill"
                       style={estilosBadgeSemaforo(ej.semaforo.color)}
@@ -1323,14 +840,6 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                       {iconoSemaforo(ej.semaforo.color)} Semáforo: {ej.semaforo.texto}
                     </span>
                   </div>
-                </div>
-
-                <div
-                  className="account-summary"
-                  style={{ ...estilosBadgeSemaforo(ej.semaforo.color), fontSize: '0.85rem' }}
-                  data-testid={`semaforo-explicacion-ej-${ej.orden}`}
-                >
-                  <strong>Resultado ({ej.semaforo.texto}):</strong> {ej.semaforo.explicacion}
                 </div>
 
                 {ej.videoUrlEmbed && (
@@ -1373,249 +882,6 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                   </div>
                 )}
 
-                <div className="form-stack">
-                  <h4 style={{ color: 'var(--text-primary)' }}>
-                    Registro por serie ({ej.cantidadSeries} serie(s))
-                  </h4>
-                  <ul className="profesor-list">
-                    {seriesLocales.map((serie) => {
-                      const estaRealizada = serie.estado === 'REALIZADA';
-                      const estaOmitida = serie.estado === 'OMITIDA';
-
-                      return (
-                        <li
-                          key={serie.ordinal}
-                          className="profesor-item entrenamiento-ejercicio-card"
-                          style={
-                            estaRealizada
-                              ? {
-                                  backgroundColor: '#f0fdf4',
-                                  borderColor: '#86efac',
-                                }
-                              : estaOmitida
-                                ? {
-                                    backgroundColor: '#fef2f2',
-                                    borderColor: '#fca5a5',
-                                  }
-                                : undefined
-                          }
-                          data-testid={`sesion-ej-${ej.orden}-serie-${serie.ordinal}`}
-                        >
-                          <div className="list-header entrenamiento-ejercicio-header">
-                            <div className="profesor-title-row">
-                              <span className="profesor-name">Serie #{serie.ordinal}</span>
-                              <span
-                                className={`status-pill ${
-                                  estaRealizada
-                                    ? 'pill-active'
-                                    : estaOmitida
-                                      ? 'pill-inactive'
-                                      : 'pill-pending'
-                                }`}
-                                data-testid={`estado-serie-${ej.orden}-${serie.ordinal}`}
-                              >
-                                {serie.estado}
-                              </span>
-                            </div>
-
-                            {esEnCurso && (
-                              <div className="form-actions" style={{ margin: 0, gap: '0.4rem' }}>
-                                <button
-                                  type="button"
-                                  className="btn btn-sm"
-                                  style={{
-                                    backgroundColor: estaRealizada ? '#059669' : '#ecfdf5',
-                                    color: estaRealizada ? '#ffffff' : '#047857',
-                                    border: estaRealizada
-                                      ? '1px solid #047857'
-                                      : '1px solid #6ee7b7',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                  }}
-                                  onClick={() =>
-                                    marcarSerieRealizada(
-                                      ej.id,
-                                      serie.ordinal,
-                                      ej.admiteCarga,
-                                      ej.cargaPrescritaKg,
-                                    )
-                                  }
-                                  data-testid={`btn-serie-realizada-${ej.orden}-${serie.ordinal}`}
-                                  title={
-                                    estaRealizada
-                                      ? 'Serie completada en el checklist'
-                                      : 'Tildar serie como realizada en el checklist'
-                                  }
-                                >
-                                  {estaRealizada ? '✓ Realizada' : '☐ Tildar realizada'}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-sm"
-                                  style={{
-                                    backgroundColor: estaOmitida ? '#dc2626' : '#fef2f2',
-                                    color: estaOmitida ? '#ffffff' : '#b91c1c',
-                                    border: estaOmitida ? '1px solid #b91c1c' : '1px solid #fca5a5',
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                  }}
-                                  onClick={() => marcarSerieOmitida(ej.id, serie.ordinal)}
-                                  data-testid={`btn-serie-omitida-${ej.orden}-${serie.ordinal}`}
-                                  title={estaOmitida ? 'Serie omitida' : 'Omitir serie'}
-                                >
-                                  {estaOmitida ? '✕ Omitida' : '✕ Omitir'}
-                                </button>
-                                {(estaRealizada || estaOmitida) && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline entrenamiento-btn-outline"
-                                    style={{
-                                      padding: '0.3rem 0.55rem',
-                                      fontSize: '0.75rem',
-                                    }}
-                                    onClick={() => desmarcarSerie(ej.id, serie.ordinal)}
-                                    data-testid={`btn-serie-desmarcar-${ej.orden}-${serie.ordinal}`}
-                                    title="Volver a estado pendiente"
-                                  >
-                                    ↩ Desmarcar
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          {serie.estado === 'REALIZADA' && (
-                            <div className="entrenamiento-serie-registro entrenamiento-serie-realizada">
-                              {esEnCurso ? (
-                                <div className="entrenamiento-registro-inputs">
-                                  <div
-                                    className="form-field entrenamiento-form-field"
-                                    style={{ minWidth: '220px' }}
-                                  >
-                                    <label htmlFor={`cumplio-${ej.id}-${serie.ordinal}`}>
-                                      ¿Cumplió{' '}
-                                      {ej.modalidad === 'REPETICIONES'
-                                        ? `${ej.repeticionesPrescritas} repeticiones`
-                                        : `${ej.segundosPrescritos} segundos`}
-                                      ?
-                                    </label>
-                                    <select
-                                      id={`cumplio-${ej.id}-${serie.ordinal}`}
-                                      className="entrenamiento-control"
-                                      value={serie.cumplioObjetivo === false ? 'NO' : 'SI'}
-                                      onChange={(e) =>
-                                        cambiarCumplioObjetivoSerie(
-                                          ej.id,
-                                          serie.ordinal,
-                                          e.target.value === 'SI',
-                                        )
-                                      }
-                                      data-testid={`select-cumplio-${ej.orden}-${serie.ordinal}`}
-                                    >
-                                      <option value="SI">Sí, alcanzó lo prescrito</option>
-                                      <option value="NO">No alcanzó lo prescrito</option>
-                                    </select>
-                                  </div>
-
-                                  {ej.admiteCarga ? (
-                                    <div
-                                      className="form-field entrenamiento-form-field"
-                                      style={{ minWidth: '180px' }}
-                                    >
-                                      <label htmlFor={`carga-${ej.id}-${serie.ordinal}`}>
-                                        Carga realizada (kg)
-                                      </label>
-                                      <input
-                                        id={`carga-${ej.id}-${serie.ordinal}`}
-                                        type="text"
-                                        inputMode="decimal"
-                                        className="entrenamiento-control"
-                                        placeholder="Ej: 60 o 62.5"
-                                        value={serie.cargaKgTexto}
-                                        onChange={(e) =>
-                                          cambiarCargaSerieTexto(
-                                            ej.id,
-                                            serie.ordinal,
-                                            e.target.value,
-                                          )
-                                        }
-                                        data-testid={`input-carga-${ej.orden}-${serie.ordinal}`}
-                                      />
-                                    </div>
-                                  ) : (
-                                    <span className="card-helper" style={{ alignSelf: 'center' }}>
-                                      Sin carga externa (se registra 0 kg).
-                                    </span>
-                                  )}
-                                </div>
-                              ) : (
-                                <p
-                                  className="card-helper"
-                                  style={{ margin: 0, fontSize: '0.85rem' }}
-                                >
-                                  Cumplimiento:{' '}
-                                  <strong style={{ color: 'var(--text-primary)' }}>
-                                    {serie.cumplioObjetivo
-                                      ? 'Sí cumplió el objetivo'
-                                      : 'No alcanzó el objetivo'}
-                                  </strong>{' '}
-                                  • Carga utilizada:{' '}
-                                  <strong style={{ color: 'var(--text-primary)' }}>
-                                    {serie.cargaKgTexto !== ''
-                                      ? `${serie.cargaKgTexto} kg`
-                                      : '0 kg'}
-                                  </strong>
-                                </p>
-                              )}
-                            </div>
-                          )}
-
-                          {serie.estado === 'OMITIDA' && (
-                            <div className="entrenamiento-serie-registro entrenamiento-serie-omitida">
-                              {esEnCurso ? (
-                                <div
-                                  className="form-field entrenamiento-form-field"
-                                  style={{ width: '100%', margin: 0 }}
-                                >
-                                  <label htmlFor={`motivo-${ej.id}-${serie.ordinal}`}>
-                                    Motivo de omisión (obligatorio, 1 a 500 caracteres)
-                                  </label>
-                                  <input
-                                    id={`motivo-${ej.id}-${serie.ordinal}`}
-                                    type="text"
-                                    maxLength={500}
-                                    className="entrenamiento-control"
-                                    placeholder="Ej: Molestia articular o máquina ocupada"
-                                    value={serie.motivoOmisionTexto}
-                                    onChange={(e) =>
-                                      cambiarMotivoOmisionSerie(
-                                        ej.id,
-                                        serie.ordinal,
-                                        e.target.value,
-                                      )
-                                    }
-                                    data-testid={`input-motivo-omision-${ej.orden}-${serie.ordinal}`}
-                                  />
-                                </div>
-                              ) : (
-                                <p
-                                  className="card-helper"
-                                  style={{ margin: 0, fontSize: '0.85rem' }}
-                                >
-                                  Motivo de omisión:{' '}
-                                  <strong style={{ color: 'var(--text-primary)' }}>
-                                    {serie.motivoOmisionTexto || 'Sin motivo'}
-                                  </strong>
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-
                 <div
                   className="account-summary entrenamiento-percepcion-controls"
                   data-testid={`percepcion-container-ej-${ej.orden}`}
@@ -1623,45 +889,66 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                   <div className="list-header" style={{ width: '100%' }}>
                     <div>
                       <strong style={{ color: 'var(--text-primary)' }}>
-                        Percepción de esfuerzo del ejercicio:
+                        Percepción de dificultad:
                       </strong>
                       <p className="card-helper">
-                        {tieneAlgunaRealizada
-                          ? 'Obligatoria para finalizar cuando el ejercicio tiene al menos una serie realizada.'
-                          : 'Se habilita al registrar al menos una serie realizada en este ejercicio.'}
+                        Autovaloración del ejercicio para el semáforo: Fácil o Adecuada (Verde),
+                        Difícil (Amarillo) o No completado (Rojo).
                       </p>
                     </div>
 
                     {esEnCurso ? (
-                      <div className="form-actions" style={{ gap: '0.35rem' }}>
-                        {(['FACIL', 'ADECUADA', 'DIFICIL'] as PercepcionEsfuerzo[]).map(
-                          (opcion) => (
+                      <div
+                        className="form-actions"
+                        role="group"
+                        aria-label={`Percepción de dificultad para ${ej.nombreEjercicio}`}
+                        style={{ gap: '0.4rem' }}
+                      >
+                        {OPCIONES_VALORACION.map((opcion) => {
+                          const seleccionada = percepcionLocal === opcion;
+                          return (
                             <button
                               key={opcion}
                               type="button"
-                              className={`btn btn-sm ${
-                                percepcionLocal === opcion
-                                  ? 'btn-primary'
-                                  : 'btn-secondary entrenamiento-btn-secondary'
-                              }`}
-                              disabled={!tieneAlgunaRealizada}
+                              className={claseBotonPercepcion(opcion, seleccionada)}
+                              aria-pressed={seleccionada}
                               onClick={() => cambiarPercepcionEjercicio(ej.id, opcion)}
                               data-testid={`btn-percepcion-${ej.orden}-${opcion}`}
                             >
-                              {formatearPercepcion(opcion)}
+                              {seleccionada && (
+                                <span className="percepcion-btn-check" aria-hidden="true">
+                                  ✓
+                                </span>
+                              )}
+                              <span>{formatearPercepcion(opcion)}</span>
                             </button>
-                          ),
-                        )}
+                          );
+                        })}
                       </div>
                     ) : (
                       <span
-                        className="status-pill pill-info"
+                        className="status-pill pill-secondary"
                         data-testid={`percepcion-lectura-ej-${ej.orden}`}
                       >
                         {formatearPercepcion(percepcionLocal)}
                       </span>
                     )}
                   </div>
+                </div>
+
+                {faltaValoracion && (
+                  <span className="entrenamiento-campo-faltante">
+                    Seleccioná una valoración para este ejercicio antes de finalizar.
+                  </span>
+                )}
+
+                <div
+                  className="account-summary"
+                  style={{ ...estilosBadgeSemaforo(ej.semaforo.color), fontSize: '0.85rem' }}
+                  data-testid={`semaforo-explicacion-ej-${ej.orden}`}
+                >
+                  <strong>Semáforo de rendimiento ({ej.semaforo.texto}):</strong>{' '}
+                  {ej.semaforo.explicacion}
                 </div>
               </div>
             );
@@ -1675,6 +962,16 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
           className="card form-stack entrenamiento-footer-card"
           data-testid="acciones-sesion-en-curso"
         >
+          {errorOperacion && (
+            <div
+              className="alert alert-error"
+              role="alert"
+              data-testid="sesion-error-acciones"
+            >
+              {errorOperacion}
+            </div>
+          )}
+
           <div className="form-actions">
             <button
               type="button"
