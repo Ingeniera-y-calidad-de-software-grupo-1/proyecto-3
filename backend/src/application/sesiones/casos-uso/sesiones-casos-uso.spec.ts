@@ -673,4 +673,133 @@ describe('Casos de uso de Sesiones de Entrenamiento (HU-06, HU-07, MCA-09.1, MR-
     expect(actualizada.wellness?.nivelAlerta).toBe('VERDE');
     expect(actualizada.wellness?.fatigaTexto).toBe('Muy baja');
   });
+
+  it('finaliza directamente con autovaloraciones locales sin GuardarAvance ni series, rechaza faltantes identificando el ejercicio, es idempotente y bloquea otro alumno', async () => {
+    const registrarWellnessUseCase = new RegistrarEncuestaWellnessUseCase(unidadDeTrabajo, reloj);
+
+    const inicio = await iniciarUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      planId: planPublicado.id,
+      diaPlanId: 'dia-1',
+    });
+
+    await registrarWellnessUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      sesionId: inicio.sesion.id,
+      fatiga: 4,
+      calidadSueno: 4,
+      dolorMuscular: 4,
+      nivelEstres: 4,
+      estadoAnimico: 4,
+    });
+
+    const ej1Id = inicio.sesion.ejercicios[0].id;
+    const ej2Id = inicio.sesion.ejercicios[1].id;
+
+    // Otro alumno no puede finalizar esta sesión
+    await expect(
+      finalizarUseCase.ejecutar({
+        cuentaAlumnoAutenticadoId: otroAlumnoCuenta.id,
+        sesionId: inicio.sesion.id,
+        revisionEsperada: 1,
+        ejercicios: [
+          { ejercicioEnSesionId: ej1Id, percepcion: PercepcionEsfuerzo.FACIL },
+          { ejercicioEnSesionId: ej2Id, percepcion: PercepcionEsfuerzo.DIFICIL },
+        ],
+      }),
+    ).rejects.toThrow(/No tenés permiso para finalizar/);
+
+    // Falta valoración en ej2 -> rechaza identificando el ejercicio y deja la sesión EN_CURSO
+    await expect(
+      finalizarUseCase.ejecutar({
+        cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+        sesionId: inicio.sesion.id,
+        revisionEsperada: 1,
+        ejercicios: [
+          { ejercicioEnSesionId: ej1Id, percepcion: PercepcionEsfuerzo.DIFICIL },
+          { ejercicioEnSesionId: ej2Id, percepcion: null },
+        ],
+      }),
+    ).rejects.toThrow(/Plancha isométrica/);
+
+    // Finaliza directamente con valoraciones locales (sin llamar a guardarAvance ni registrar series)
+    const finalizada = await finalizarUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      sesionId: inicio.sesion.id,
+      revisionEsperada: 1,
+      ejercicios: [
+        { ejercicioEnSesionId: ej1Id, percepcion: PercepcionEsfuerzo.DIFICIL },
+        { ejercicioEnSesionId: ej2Id, percepcion: PercepcionEsfuerzo.NO_COMPLETADO },
+      ],
+    });
+
+    expect(finalizada.estado).toBe('FINALIZADA');
+    expect(finalizada.ejercicios[0].semaforo.color).toBe('AMARILLO');
+    expect(finalizada.ejercicios[1].semaforo.color).toBe('ROJO');
+    expect(finalizada.ejercicios[0].series.every((s) => s.estado === 'PENDIENTE')).toBe(true);
+
+    // Reintentar finalizar es idempotente y no duplica el cierre ni incrementa revisión
+    const reintento = await finalizarUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      sesionId: inicio.sesion.id,
+    });
+    expect(reintento.estado).toBe('FINALIZADA');
+    expect(reintento.revision).toBe(finalizada.revision);
+  });
+
+  it('permite retomar una sesión antigua abierta con una serie ya registrada y finalizarla con el flujo simplificado', async () => {
+    const registrarWellnessUseCase = new RegistrarEncuestaWellnessUseCase(unidadDeTrabajo, reloj);
+
+    const inicio = await iniciarUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      planId: planPublicado.id,
+      diaPlanId: 'dia-1',
+    });
+
+    await registrarWellnessUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      sesionId: inicio.sesion.id,
+      fatiga: 4,
+      calidadSueno: 4,
+      dolorMuscular: 4,
+      nivelEstres: 4,
+      estadoAnimico: 4,
+    });
+
+    const ej1Id = inicio.sesion.ejercicios[0].id;
+    const ej2Id = inicio.sesion.ejercicios[1].id;
+
+    // Simula sesión antigua abierta que ya tenía 1 serie registrada y la 2da pendiente
+    const guardadaAntigua = await guardarAvanceUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      sesionId: inicio.sesion.id,
+      revisionEsperada: 1,
+      ejercicios: [
+        {
+          ejercicioEnSesionId: ej1Id,
+          series: [{ ordinal: 1, estado: EstadoSerie.REALIZADA, cumplioObjetivo: true, cargaKg: 60 }],
+          percepcion: null,
+        },
+      ],
+    });
+
+    // Finaliza ahora con el flujo simplificado enviando solo las valoraciones finales (sin series)
+    const finalizada = await finalizarUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: alumnoCuenta.id,
+      sesionId: inicio.sesion.id,
+      revisionEsperada: guardadaAntigua.revision,
+      ejercicios: [
+        { ejercicioEnSesionId: ej1Id, percepcion: PercepcionEsfuerzo.FACIL },
+        { ejercicioEnSesionId: ej2Id, percepcion: PercepcionEsfuerzo.ADECUADA },
+      ],
+    });
+
+    expect(finalizada.estado).toBe('FINALIZADA');
+    expect(finalizada.ejercicios[0].semaforo.color).toBe('VERDE');
+    expect(finalizada.ejercicios[1].semaforo.color).toBe('VERDE');
+    // Preserva la serie histórica previa sin borrarla ni inventar la segunda
+    expect(finalizada.ejercicios[0].series[0].estado).toBe('REALIZADA');
+    expect(finalizada.ejercicios[0].series[0].cargaKg).toBe(60);
+    expect(finalizada.ejercicios[0].series[1].estado).toBe('PENDIENTE');
+  });
 });

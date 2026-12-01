@@ -24,7 +24,7 @@ export interface EntradaSerieAvance {
 
 export interface EntradaEjercicioAvance {
   ejercicioEnSesionId: string;
-  series: EntradaSerieAvance[];
+  series?: EntradaSerieAvance[];
   percepcion?: PercepcionEsfuerzo | null;
 }
 
@@ -458,28 +458,14 @@ export class SesionEntrenamiento {
     const faltantes: string[] = [];
 
     for (const ejercicio of this._ejercicios) {
-      const ordinalesPendientes = ejercicio.series
-        .filter((s) => s.estado === EstadoSerie.PENDIENTE)
-        .map((s) => `#${s.ordinal}`);
-
-      if (ordinalesPendientes.length > 0) {
-        faltantes.push(
-          `En "${ejercicio.fichaEjercicio.nombre}" (orden #${ejercicio.orden}) quedan series pendientes (${ordinalesPendientes.join(', ')}).`,
-        );
+      // Compatibilidad con sesiones históricas donde todas las series fueron omitidas sin percepción
+      if (ejercicio.todasLasSeriesOmitidas()) {
+        continue;
       }
-    }
 
-    const hayAlgunaRealizada = this._ejercicios.some((ej) => ej.tieneAlMenosUnaSerieRealizada());
-    if (!hayAlgunaRealizada) {
-      faltantes.push(
-        'Debe registrar al menos una serie realizada en la sesión (si no realizó ninguna serie, cancele el entrenamiento indicando el motivo).',
-      );
-    }
-
-    for (const ejercicio of this._ejercicios) {
-      if (ejercicio.tieneAlMenosUnaSerieRealizada() && ejercicio.percepcion === null) {
+      if (ejercicio.percepcion === null) {
         faltantes.push(
-          `Falta informar la percepción de esfuerzo en "${ejercicio.fichaEjercicio.nombre}" (orden #${ejercicio.orden}).`,
+          `Falta informar la valoración final en "${ejercicio.fichaEjercicio.nombre}" (orden #${ejercicio.orden}).`,
         );
       }
     }
@@ -509,14 +495,14 @@ export class SesionEntrenamiento {
     for (const entradaEjercicio of entradas) {
       const ejercicio = this.obtenerEjercicioPorId(entradaEjercicio.ejercicioEnSesionId);
 
-      if (!Array.isArray(entradaEjercicio.series)) {
+      if (entradaEjercicio.series !== undefined && !Array.isArray(entradaEjercicio.series)) {
         throw new ErrorDominioSesion(
           'DATOS_SERIE_INVALIDOS',
           `Las series informadas para "${ejercicio.fichaEjercicio.nombre}" no son válidas.`,
         );
       }
 
-      for (const entradaSerie of entradaEjercicio.series) {
+      for (const entradaSerie of entradaEjercicio.series ?? []) {
         if (!esEstadoSerieValido(entradaSerie.estado)) {
           throw new ErrorDominioSesion(
             'DATOS_SERIE_INVALIDOS',
@@ -534,19 +520,18 @@ export class SesionEntrenamiento {
 
         if (entradaSerie.estado === EstadoSerie.PENDIENTE) {
           if (serieActual.estado !== EstadoSerie.PENDIENTE) {
-            throw new ErrorDominioSesion(
-              'DATOS_SERIE_INVALIDOS',
-              `La serie #${entradaSerie.ordinal} de "${ejercicio.fichaEjercicio.nombre}" ya fue registrada y no puede volver a estado PENDIENTE.`,
-            );
+            ejercicio.desmarcarSerie(entradaSerie.ordinal);
           }
           continue;
         }
 
         if (entradaSerie.estado === EstadoSerie.REALIZADA) {
-          if (typeof entradaSerie.cumplioObjetivo !== 'boolean') {
+          const cumplioVal =
+            entradaSerie.cumplioObjetivo === undefined ? null : entradaSerie.cumplioObjetivo;
+          if (cumplioVal !== null && typeof cumplioVal !== 'boolean') {
             throw new ErrorDominioSesion(
               'DATOS_SERIE_INVALIDOS',
-              `Debe indicar si cumplió el objetivo en la serie #${entradaSerie.ordinal} de "${ejercicio.fichaEjercicio.nombre}".`,
+              `El cumplimiento del objetivo en la serie #${entradaSerie.ordinal} de "${ejercicio.fichaEjercicio.nombre}" no es válido.`,
             );
           }
 
@@ -572,9 +557,9 @@ export class SesionEntrenamiento {
             }
           }
 
-          ejercicio.registrarSerieRealizada({
+          ejercicio.registrarSerieRealizadaParcial({
             ordinal: entradaSerie.ordinal,
-            cumplioObjetivo: entradaSerie.cumplioObjetivo,
+            cumplioObjetivo: cumplioVal,
             cargaUtilizada: cargaVo,
           });
         } else {
@@ -590,15 +575,7 @@ export class SesionEntrenamiento {
       }
 
       if (entradaEjercicio.percepcion !== undefined) {
-        if (
-          entradaEjercicio.percepcion !== null &&
-          !ejercicio.tieneAlMenosUnaSerieRealizada() &&
-          ejercicio.todasLasSeriesOmitidas()
-        ) {
-          ejercicio.informarPercepcion(null);
-        } else {
-          ejercicio.informarPercepcion(entradaEjercicio.percepcion);
-        }
+        ejercicio.informarPercepcion(entradaEjercicio.percepcion);
       }
     }
   }

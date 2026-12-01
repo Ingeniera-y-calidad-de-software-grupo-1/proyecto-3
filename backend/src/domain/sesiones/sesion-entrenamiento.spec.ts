@@ -300,7 +300,7 @@ describe('Dominio de Sesiones de Entrenamiento y Semáforo (HU-06, HU-07, MR-11.
       expect(sesion.ejercicios[0].series[0].motivoOmision?.valor).toBe('Fatiga súbita');
     });
 
-    it('impide registrar percepción en una ocurrencia sin series realizadas y limpia la percepción si luego se omiten todas sus series', () => {
+    it('permite registrar autovaloración final (incluyendo NO_COMPLETADO) sin registrar series previas', () => {
       const { plan } = crearPlanPublicadoParaTest();
       let seqEj = 0;
       const sesion = SesionEntrenamiento.iniciarDesdeDiaPlan({
@@ -312,36 +312,22 @@ describe('Dominio de Sesiones de Entrenamiento y Semáforo (HU-06, HU-07, MR-11.
         generarIdEjercicioEnSesion: () => `ej-sesion-${++seqEj}`,
       });
 
-      expect(() =>
-        sesion.informarPercepcion({
-          ejercicioEnSesionId: 'ej-sesion-2',
-          percepcion: PercepcionEsfuerzo.ADECUADA,
-        }),
-      ).toThrow(/no tiene ninguna serie realizada/);
-
-      sesion.registrarSerieRealizada({
-        ejercicioEnSesionId: 'ej-sesion-2',
-        ordinal: 1,
-        cumplioObjetivo: true,
-        cargaUtilizada: CargaKg.crear(40),
-      });
       sesion.informarPercepcion({
         ejercicioEnSesionId: 'ej-sesion-2',
         percepcion: PercepcionEsfuerzo.ADECUADA,
       });
       expect(sesion.ejercicios[1].percepcion).toBe(PercepcionEsfuerzo.ADECUADA);
 
-      sesion.omitirSerie({
+      sesion.informarPercepcion({
         ejercicioEnSesionId: 'ej-sesion-2',
-        ordinal: 1,
-        motivo: Motivo.crear('Omitido completo'),
+        percepcion: PercepcionEsfuerzo.NO_COMPLETADO,
       });
-      expect(sesion.ejercicios[1].percepcion).toBeNull();
+      expect(sesion.ejercicios[1].percepcion).toBe(PercepcionEsfuerzo.NO_COMPLETADO);
     });
   });
 
   describe('Finalización, cancelación, idempotencia e inmutabilidad (MCA-07.3, MCA-07.4, MR-13)', () => {
-    it('rechaza finalizar si quedan series pendientes, si todas fueron omitidas o si falta percepción en ejercicio con realización', () => {
+    it('exige valoración final por ejercicio y Wellness para finalizar, y permite finalizar sin registrar series ni cargas (incluyendo todos NO_COMPLETADO)', () => {
       const { plan } = crearPlanPublicadoParaTest();
       let seqEj = 0;
       const sesion = SesionEntrenamiento.iniciarDesdeDiaPlan({
@@ -353,39 +339,17 @@ describe('Dominio de Sesiones de Entrenamiento y Semáforo (HU-06, HU-07, MR-11.
         generarIdEjercicioEnSesion: () => `ej-sesion-${++seqEj}`,
       });
 
-      // Series pendientes
-      expect(() => sesion.finalizar()).toThrow(/quedan series pendientes/);
+      // Sin valoración final ni Wellness -> rechaza
+      expect(() => sesion.finalizar()).toThrow(/valoración final/);
 
-      // Todas omitidas -> pide cancelar
-      sesion.omitirSerie({
-        ejercicioEnSesionId: 'ej-sesion-1',
-        ordinal: 1,
-        motivo: Motivo.crear('Sin mancuernas'),
-      });
-      sesion.omitirSerie({
-        ejercicioEnSesionId: 'ej-sesion-1',
-        ordinal: 2,
-        motivo: Motivo.crear('Sin mancuernas'),
-      });
-      expect(() => sesion.finalizar()).toThrow(/al menos una serie realizada/);
-
-      // 1 realizada y 1 omitida pero sin percepción -> exige percepción
-      sesion.registrarSerieRealizada({
-        ejercicioEnSesionId: 'ej-sesion-1',
-        ordinal: 1,
-        cumplioObjetivo: true,
-        cargaUtilizada: CargaKg.crear(20),
-      });
-      expect(() => sesion.finalizar()).toThrow(/percepción de esfuerzo/);
-
-      // Informa percepción pero falta Wellness -> rechaza finalizar
+      // Informa valoración final NO_COMPLETADO sin registrar series, falta Wellness -> rechaza
       sesion.informarPercepcion({
         ejercicioEnSesionId: 'ej-sesion-1',
-        percepcion: PercepcionEsfuerzo.ADECUADA,
+        percepcion: PercepcionEsfuerzo.NO_COMPLETADO,
       });
       expect(() => sesion.finalizar()).toThrow(/encuesta de bienestar \(Wellness\)/);
 
-      // Registra Wellness y finaliza con éxito
+      // Registra Wellness y finaliza con éxito (sin inventar series realizadas ni cargas)
       sesion.registrarWellness(
         EncuestaWellness.crear({
           fatiga: 4,
@@ -397,6 +361,10 @@ describe('Dominio de Sesiones de Entrenamiento y Semáforo (HU-06, HU-07, MR-11.
       );
       expect(sesion.finalizar()).toBe(true);
       expect(sesion.estado).toBe(EstadoSesion.FINALIZADA);
+      expect(sesion.ejercicios[0].series.every((s) => s.estado === EstadoSerie.PENDIENTE)).toBe(true);
+      const semaforoNoCompletado = sesion.clasificarEjercicio('ej-sesion-1');
+      expect(semaforoNoCompletado.color).toBe('ROJO');
+      expect(semaforoNoCompletado.explicacion).toMatch(/Autovaloración del alumno/i);
 
       // Repetir finalizar es idempotente
       expect(sesion.finalizar()).toBe(false);

@@ -1821,9 +1821,17 @@ describe('App - Identidad, Profesores, Alumnos y Reasignación (HU-01, HU-02, HU
       }
 
       if (url.endsWith('/api/mis-sesiones/ses-1') && metodo === 'PUT') {
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        const percepcionEnviada = body?.ejercicios?.[0]?.percepcion ?? null;
         sesionEstadoServidor = {
           ...sesionEstadoServidor,
           revision: 2,
+          ejercicios: [
+            {
+              ...(sesionEstadoServidor.ejercicios as Array<Record<string, unknown>>)[0],
+              percepcion: percepcionEnviada,
+            },
+          ],
         };
         return respuestaJson(200, { sesion: sesionEstadoServidor });
       }
@@ -1891,18 +1899,12 @@ describe('App - Identidad, Profesores, Alumnos y Reasignación (HU-01, HU-02, HU
     });
     expect(screen.getByTestId('sesion-titulo-dia')).toHaveTextContent(/Día 1 - Pecho — En curso/i);
 
-    // Marcar serie 1 como Realizada
-    await user.click(screen.getByTestId('btn-serie-realizada-1-1'));
-    expect(screen.getByTestId('estado-serie-1-1')).toHaveTextContent('REALIZADA');
+    // Verificar que no hay controles de registro por serie
+    expect(screen.queryByTestId('btn-serie-realizada-1-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('btn-serie-omitida-1-2')).not.toBeInTheDocument();
 
-    // Marcar serie 2 como Omitida y escribir motivo obligatorio
-    await user.click(screen.getByTestId('btn-serie-omitida-1-2'));
-    expect(screen.getByTestId('estado-serie-1-2')).toHaveTextContent('OMITIDA');
-    const inputMotivo = screen.getByTestId('input-motivo-omision-1-2');
-    await user.type(inputMotivo, 'Molestia en hombro');
-
-    // Asignar percepción de esfuerzo
-    await user.click(screen.getByTestId('btn-percepcion-1-ADECUADA'));
+    // Asignar autovaloración final del ejercicio
+    await user.click(screen.getByTestId('btn-percepcion-1-NO_COMPLETADO'));
 
     // Al intentar salir con cambios sin guardar se abre el modal de advertencia (MCA-07.2)
     await user.click(screen.getByTestId('volver-desde-sesion-btn'));

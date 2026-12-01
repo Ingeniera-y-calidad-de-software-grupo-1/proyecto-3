@@ -8,7 +8,7 @@ export type EstadoPlan = 'BORRADOR' | 'PUBLICADO';
 export type CondicionVigenciaPlan = 'VIGENTE' | 'FUTURO' | 'VENCIDO';
 export type EstadoSesion = 'EN_CURSO' | 'FINALIZADA' | 'CANCELADA';
 export type EstadoSerie = 'PENDIENTE' | 'REALIZADA' | 'OMITIDA';
-export type PercepcionEsfuerzo = 'FACIL' | 'ADECUADA' | 'DIFICIL';
+export type PercepcionEsfuerzo = 'FACIL' | 'ADECUADA' | 'DIFICIL' | 'NO_COMPLETADO';
 export type ColorSemaforo = 'VERDE' | 'AMARILLO' | 'ROJO';
 export type TextoResultadoSemaforo = 'Verde' | 'Amarillo' | 'Rojo' | 'Pendiente' | 'Cancelada';
 
@@ -186,7 +186,7 @@ export interface EntradaSerieAvanceDto {
 
 export interface EntradaEjercicioAvanceDto {
   ejercicioEnSesionId: string;
-  series: EntradaSerieAvanceDto[];
+  series?: EntradaSerieAvanceDto[];
   percepcion?: PercepcionEsfuerzo | null;
 }
 

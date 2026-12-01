@@ -49,15 +49,12 @@ const DIMENSIONES: { clave: DimensionClave; titulo: string; icono: string }[] = 
   { clave: 'estadoAnimico', titulo: 'Estado anímico', icono: '😊' },
 ];
 
-const COLORES_OPCION: Record<
-  number,
-  { bg: string; border: string; text: string; darkText: string }
-> = {
-  5: { bg: '#dcfce7', border: '#22c55e', text: '#15803d', darkText: '#ffffff' },
-  4: { bg: '#ecfdf5', border: '#4ade80', text: '#16a34a', darkText: '#ffffff' },
-  3: { bg: '#fef9c3', border: '#facc15', text: '#854d0e', darkText: '#1c1917' },
-  2: { bg: '#ffedd5', border: '#fb923c', text: '#c2410c', darkText: '#ffffff' },
-  1: { bg: '#fee2e2', border: '#f87171', text: '#b91c1c', darkText: '#ffffff' },
+const COLORES_RESUMEN_VALOR: Record<number, string> = {
+  5: '#15803d',
+  4: '#15803d',
+  3: '#854d0e',
+  2: '#c2410c',
+  1: '#b91c1c',
 };
 
 export function calcularAlertaWellness(promedio: number): NivelAlertaWellness {
@@ -157,23 +154,15 @@ export const EncuestaWellnessFormulario: React.FC<EncuestaWellnessFormularioProp
   return (
     <form
       onSubmit={manejarEnvio}
-      className="card form-stack"
+      className="card form-stack wellness-card"
       data-testid="seccion-encuesta-wellness"
-      style={{
-        border: '2px solid #3b82f6',
-        backgroundColor: '#f8fafc',
-        borderRadius: '8px',
-        padding: '1.25rem',
-      }}
     >
-      <div className="list-header" style={{ marginBottom: '0.75rem' }}>
+      <div className="list-header" style={{ marginBottom: '0.25rem' }}>
         <div>
           <span className="badge-system">
             Cuestionario Pre-Entrenamiento • McLean et al. (2010)
           </span>
-          <h3 style={{ margin: '0.25rem 0', color: '#1e293b' }}>
-            Encuesta de Bienestar (Wellness)
-          </h3>
+          <h3 className="wellness-card-title">Encuesta de Bienestar (Wellness)</h3>
           <p className="card-helper" style={{ margin: 0 }}>
             Evalúa tu estado antes de iniciar el entrenamiento. La escala va de{' '}
             <strong>5 (Muy bien)</strong> a <strong>1 (Crítico)</strong>.
@@ -182,86 +171,52 @@ export const EncuestaWellnessFormulario: React.FC<EncuestaWellnessFormularioProp
       </div>
 
       {errorValidacion && (
-        <div className="alert alert-danger" data-testid="wellness-error-validacion">
+        <div className="alert alert-error" role="alert" data-testid="wellness-error-validacion">
           {errorValidacion}
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div className="wellness-questions-list">
         {DIMENSIONES.map(({ clave, titulo, icono }) => {
           const valorSeleccionado = respuestas[clave];
+          const labelId = `wellness-label-${clave}`;
           return (
-            <div
-              key={clave}
-              style={{
-                background: 'var(--surface-elevated)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                borderRadius: '6px',
-                padding: '0.75rem 1rem',
-              }}
-              data-testid={`wellness-fila-${clave}`}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '0.5rem',
-                }}
-              >
-                <label style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+            <div key={clave} className="wellness-question-box" data-testid={`wellness-fila-${clave}`}>
+              <div className="wellness-question-header">
+                <span id={labelId} className="wellness-question-label">
                   {icono} {titulo}
-                </label>
+                </span>
                 {valorSeleccionado && (
-                  <span
-                    style={{
-                      fontSize: '0.85rem',
-                      fontWeight: 600,
-                      color: COLORES_OPCION[valorSeleccionado].text,
-                    }}
-                  >
+                  <span className="wellness-selected-value">
                     {TEXTOS_WELLNESS[clave][valorSeleccionado as 1 | 2 | 3 | 4 | 5]} (
                     {valorSeleccionado})
                   </span>
                 )}
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                  gap: '0.5rem',
-                }}
-              >
+              <div className="wellness-options-grid" role="group" aria-labelledby={labelId}>
                 {([5, 4, 3, 2, 1] as const).map((num) => {
                   const textoOpcion = TEXTOS_WELLNESS[clave][num];
                   const estaActiva = valorSeleccionado === num;
-                  const colores = COLORES_OPCION[num];
                   return (
                     <button
                       key={num}
                       type="button"
                       disabled={cargando}
+                      aria-pressed={estaActiva}
                       onClick={() => seleccionarOpcion(clave, num)}
                       data-testid={`wellness-opcion-${clave}-${num}`}
-                      style={{
-                        padding: '0.5rem 0.4rem',
-                        fontSize: '0.8rem',
-                        textAlign: 'center',
-                        borderRadius: '6px',
-                        cursor: cargando ? 'not-allowed' : 'pointer',
-                        border: estaActiva ? `2px solid ${colores.border}` : '1px solid rgba(255, 255, 255, 0.18)',
-                        backgroundColor: estaActiva ? colores.bg : 'rgba(15, 23, 42, 0.5)',
-                        fontWeight: estaActiva ? 700 : 500,
-                        color: estaActiva ? colores.text : 'var(--text-secondary)',
-                        boxShadow: estaActiva ? '0 0 0 2px rgba(59, 130, 246, 0.2)' : 'none',
-                        transition: 'all 0.15s ease-in-out',
-                      }}
+                      className={`wellness-option-btn${estaActiva ? ' wellness-option-selected' : ''}`}
                     >
-                      <div style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '2px' }}>
-                        {num}
-                      </div>
-                      <div style={{ fontSize: '0.75rem', lineHeight: 1.2 }}>{textoOpcion}</div>
+                      <span className="wellness-option-num-row">
+                        {estaActiva && (
+                          <span className="wellness-option-check" aria-hidden="true">
+                            ✓
+                          </span>
+                        )}
+                        <span>{num}</span>
+                      </span>
+                      <span className="wellness-option-desc">{textoOpcion}</span>
                     </button>
                   );
                 })}
@@ -274,17 +229,10 @@ export const EncuestaWellnessFormulario: React.FC<EncuestaWellnessFormularioProp
       {/* Indicador de cálculo en tiempo real */}
       {estaCompleta && (
         <div
+          className="wellness-preview-box"
           style={{
-            background: alertaInfo.bgColor,
+            backgroundColor: alertaInfo.bgColor,
             border: `1px solid ${alertaInfo.color}`,
-            borderRadius: '6px',
-            padding: '0.75rem 1rem',
-            marginTop: '0.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '0.5rem',
           }}
           data-testid="wellness-preview-promedio"
         >
@@ -312,7 +260,7 @@ export const EncuestaWellnessFormulario: React.FC<EncuestaWellnessFormularioProp
         </div>
       )}
 
-      <div className="form-actions" style={{ marginTop: '0.75rem' }}>
+      <div className="form-actions" style={{ marginTop: '0.25rem' }}>
         {onCancelar && (
           <button
             type="button"
@@ -349,33 +297,49 @@ export const EncuestaWellnessResumen: React.FC<EncuestaWellnessResumenProps> = (
 }) => {
   const alertaInfo = formatearNivelAlerta(wellness.nivelAlerta);
 
+  const itemsResumen = [
+    {
+      clave: 'fatiga',
+      etiqueta: '⚡ Fatiga',
+      valor: wellness.fatiga,
+      texto: wellness.fatigaTexto,
+    },
+    {
+      clave: 'calidadSueno',
+      etiqueta: '🌙 Calidad del sueño',
+      valor: wellness.calidadSueno,
+      texto: wellness.calidadSuenoTexto,
+    },
+    {
+      clave: 'dolorMuscular',
+      etiqueta: '💪 Dolor muscular',
+      valor: wellness.dolorMuscular,
+      texto: wellness.dolorMuscularTexto,
+    },
+    {
+      clave: 'nivelEstres',
+      etiqueta: '🧠 Nivel de estrés',
+      valor: wellness.nivelEstres,
+      texto: wellness.nivelEstresTexto,
+    },
+    {
+      clave: 'estadoAnimico',
+      etiqueta: '😊 Estado anímico',
+      valor: wellness.estadoAnimico,
+      texto: wellness.estadoAnimicoTexto,
+    },
+  ];
+
   return (
     <div
-      className="card"
+      className="card wellness-resumen-card"
       data-testid={dataTestId}
-      style={{
-        border: `1px solid ${alertaInfo.color}`,
-        backgroundColor: 'var(--surface-elevated)',
-        borderRadius: '8px',
-        padding: '1rem',
-        marginBottom: '1rem',
-      }}
+      style={{ borderTop: `3px solid ${alertaInfo.color}` }}
     >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '0.5rem',
-          marginBottom: '0.75rem',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-          paddingBottom: '0.5rem',
-        }}
-      >
+      <div className="wellness-resumen-header">
         <div>
           <span className="badge-system">Monitoreo Wellness • McLean et al. (2010)</span>
-          <h4 style={{ margin: '0.2rem 0', color: 'var(--text-primary)' }}>{titulo}</h4>
+          <h4 style={{ margin: '0.2rem 0', color: '#0f172a' }}>{titulo}</h4>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
             Registrada: {new Date(wellness.registradaEn).toLocaleString('es-AR')}
           </span>
@@ -386,9 +350,9 @@ export const EncuestaWellnessResumen: React.FC<EncuestaWellnessResumenProps> = (
             display: 'flex',
             alignItems: 'center',
             gap: '0.5rem',
-            background: alertaInfo.bgColor,
-            padding: '0.4rem 0.8rem',
-            borderRadius: '6px',
+            backgroundColor: alertaInfo.bgColor,
+            padding: '0.45rem 0.85rem',
+            borderRadius: '0.5rem',
             border: `1px solid ${alertaInfo.color}`,
           }}
         >
@@ -397,105 +361,25 @@ export const EncuestaWellnessResumen: React.FC<EncuestaWellnessResumenProps> = (
             <div style={{ fontWeight: 800, color: alertaInfo.color, fontSize: '0.95rem' }}>
               Promedio: {wellness.promedio.toFixed(2)} / 5.00
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+            <div style={{ fontSize: '0.78rem', color: '#334155', fontWeight: 500 }}>
               Total: {wellness.puntajeTotal} / 25 • {alertaInfo.etiqueta}
             </div>
           </div>
         </div>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-          gap: '0.5rem',
-        }}
-      >
-        <div
-          style={{
-            background: 'rgba(15, 23, 42, 0.45)',
-            padding: '0.5rem',
-            borderRadius: '4px',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-          }}
-        >
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>⚡ Fatiga</span>
-          <strong style={{ fontSize: '0.85rem', color: COLORES_OPCION[wellness.fatiga]?.text }}>
-            {wellness.fatiga} — {wellness.fatigaTexto}
-          </strong>
-        </div>
-
-        <div
-          style={{
-            background: 'rgba(15, 23, 42, 0.45)',
-            padding: '0.5rem',
-            borderRadius: '4px',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-          }}
-        >
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>
-            🌙 Calidad del sueño
-          </span>
-          <strong
-            style={{ fontSize: '0.85rem', color: COLORES_OPCION[wellness.calidadSueno]?.text }}
-          >
-            {wellness.calidadSueno} — {wellness.calidadSuenoTexto}
-          </strong>
-        </div>
-
-        <div
-          style={{
-            background: 'rgba(15, 23, 42, 0.45)',
-            padding: '0.5rem',
-            borderRadius: '4px',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-          }}
-        >
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>
-            💪 Dolor muscular
-          </span>
-          <strong
-            style={{ fontSize: '0.85rem', color: COLORES_OPCION[wellness.dolorMuscular]?.text }}
-          >
-            {wellness.dolorMuscular} — {wellness.dolorMuscularTexto}
-          </strong>
-        </div>
-
-        <div
-          style={{
-            background: 'rgba(15, 23, 42, 0.45)',
-            padding: '0.5rem',
-            borderRadius: '4px',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-          }}
-        >
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>
-            🧠 Nivel de estrés
-          </span>
-          <strong
-            style={{ fontSize: '0.85rem', color: COLORES_OPCION[wellness.nivelEstres]?.text }}
-          >
-            {wellness.nivelEstres} — {wellness.nivelEstresTexto}
-          </strong>
-        </div>
-
-        <div
-          style={{
-            background: 'rgba(15, 23, 42, 0.45)',
-            padding: '0.5rem',
-            borderRadius: '4px',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-          }}
-        >
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>
-            😊 Estado anímico
-          </span>
-          <strong
-            style={{ fontSize: '0.85rem', color: COLORES_OPCION[wellness.estadoAnimico]?.text }}
-          >
-            {wellness.estadoAnimico} — {wellness.estadoAnimicoTexto}
-          </strong>
-        </div>
+      <div className="wellness-resumen-grid">
+        {itemsResumen.map((item) => (
+          <div key={item.clave} className="wellness-resumen-item">
+            <span className="wellness-resumen-dim">{item.etiqueta}</span>
+            <strong
+              className="wellness-resumen-val"
+              style={{ color: COLORES_RESUMEN_VALOR[item.valor] ?? '#0f172a' }}
+            >
+              {item.valor} — {item.texto}
+            </strong>
+          </div>
+        ))}
       </div>
     </div>
   );

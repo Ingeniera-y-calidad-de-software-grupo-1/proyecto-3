@@ -213,3 +213,18 @@ Esta guía detalla el paso a paso para reproducir y verificar de extremo a extre
    - Como Profesor, crear un plan en modalidad `INDIVIDUAL` con 1 ejercicio tradicional (series, repeticiones y descanso por ejercicio, sin bloques $E1/E2/E3$).
    - Publicar el plan.
    - Como Alumno, iniciar el entrenamiento: se abre directamente sin requerir selector de semana, presentando la vista clásica ejercicio por ejercicio.
+
+
+---
+
+## Actualización de alcance: Entrenamiento simplificado por autovaloración (sin registro por serie)
+
+El flujo de ejecución del alumno durante una sesión de entrenamiento (tanto en `CIRCUITO_SEMANAL` como en `INDIVIDUAL`) se simplificó a:
+
+1. **Encuesta Wellness al inicio** (sin cambios).
+2. **Consulta de rutina**: estructuras `E1`/`E2`/`E3`, vueltas, ejercicios, prescripción de repeticiones/tiempo, RIR objetivo, pausas informativas, indicaciones y videos. Se eliminaron del flujo del alumno los botones y estados por serie (`Tildar realizada`, `Omitir`, `Desmarcar`, `Pendiente/Realizada/Omitida`), checklists de vueltas, preguntas de cumplimiento por serie, inputs de carga realizada y motivos de omisión.
+3. **Valoración final por ejercicio (una vez por ocurrencia)** con 4 opciones para el semáforo de rendimiento por autovaloración:
+   - `FACIL` / `ADECUADA` → **Verde** (lo completó bien, sin problemas).
+   - `DIFICIL` → **Amarillo** (le costó, pero lo completó).
+   - `NO_COMPLETADO` → **Rojo** (no logró completarlo o no lo realizó, sin motivo obligatorio).
+4. **Compatibilidad histórica**: las sesiones históricas ya finalizadas con registro detallado por serie conservan sus resultados originales sin recalcularse, y la evolución de cargas sigue mostrando datos históricos sin generar puntos ni ceros ficticios para sesiones nuevas sin cargas registradas.

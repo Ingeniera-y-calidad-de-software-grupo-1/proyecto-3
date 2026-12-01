@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { VolverButton } from './VolverButton';
 import {
   AlumnoPropioDto,
   apiIdentidad,
@@ -1525,6 +1526,11 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
       data-testid="profesor-planes-alumno-section"
     >
       <div className="section-header">
+        <VolverButton
+          etiqueta="Volver a mis alumnos"
+          onClick={manejarVolverConConfirmacion}
+          testId="volver-mis-alumnos-button"
+        />
         <div className="badge-system">Gestión de Planes • Alumno: {alumno.nombre}</div>
         <div className="list-header">
           <div>
@@ -1539,14 +1545,6 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
             </p>
           </div>
           <div className="form-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={manejarVolverConConfirmacion}
-              data-testid="volver-mis-alumnos-button"
-            >
-              ← Volver a mis alumnos
-            </button>
             <button
               type="button"
               className="btn btn-primary"

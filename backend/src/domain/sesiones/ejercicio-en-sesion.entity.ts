@@ -186,8 +186,7 @@ export class EjercicioEnSesion {
       );
     }
 
-    const tieneRealizada = seriesOrdenadas.some((s) => s.estado === EstadoSerie.REALIZADA);
-    const percepcionFinal = tieneRealizada ? props.percepcion : null;
+    const percepcionFinal = props.percepcion;
 
     return new EjercicioEnSesion({
       id: idLimpio,
@@ -218,6 +217,27 @@ export class EjercicioEnSesion {
     });
   }
 
+  public registrarSerieRealizadaParcial(params: {
+    ordinal: number;
+    cumplioObjetivo: boolean | null;
+    cargaUtilizada?: CargaKg | null;
+  }): void {
+    const serie = this.obtenerSeriePorOrdinal(params.ordinal);
+    serie.registrarRealizacionParcial({
+      cumplioObjetivo: params.cumplioObjetivo,
+      cargaUtilizada: params.cargaUtilizada,
+      admiteCarga: this._prescripcion.admiteCarga,
+    });
+  }
+
+  public desmarcarSerie(ordinal: number): void {
+    const serie = this.obtenerSeriePorOrdinal(ordinal);
+    serie.marcarPendiente();
+    if (!this.tieneAlMenosUnaSerieRealizada()) {
+      this._percepcion = null;
+    }
+  }
+
   public omitirSerie(params: { ordinal: number; motivo: Motivo }): void {
     const serie = this.obtenerSeriePorOrdinal(params.ordinal);
     serie.omitir(params.motivo);
@@ -235,14 +255,7 @@ export class EjercicioEnSesion {
     if (!esPercepcionEsfuerzoValida(percepcion)) {
       throw new ErrorDominioSesion(
         'PERCEPCION_INVALIDA',
-        'La percepción de esfuerzo debe ser FACIL, ADECUADA o DIFICIL.',
-      );
-    }
-
-    if (!this.tieneAlMenosUnaSerieRealizada()) {
-      throw new ErrorDominioSesion(
-        'PERCEPCION_SIN_SERIE_REALIZADA',
-        `No se puede registrar percepción en "${this._fichaEjercicio.nombre}" (orden #${this._orden}) porque no tiene ninguna serie realizada.`,
+        'La autovaloración del ejercicio debe ser FACIL, ADECUADA, DIFICIL o NO_COMPLETADO.',
       );
     }
 
