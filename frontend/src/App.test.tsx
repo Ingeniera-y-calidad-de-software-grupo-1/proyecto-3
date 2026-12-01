@@ -1490,6 +1490,12 @@ describe('App - Identidad, Profesores, Alumnos y Reasignación (HU-01, HU-02, HU
     expect(screen.getByTestId('incorporar-ejercicio-ej-2')).toBeInTheDocument();
 
     await user.click(screen.getByTestId('incorporar-ejercicio-ej-2'));
+    // El modal permanece abierto para permitir incorporar más ejercicios hasta pulsar "Listo"
+    expect(screen.getByTestId('modal-catalogo-ejercicios')).toBeInTheDocument();
+    expect(screen.getByTestId('modal-catalogo-confirmacion')).toHaveTextContent(
+      /Ejercicio incorporado/i,
+    );
+    await user.click(screen.getByTestId('cerrar-modal-catalogo-listo'));
     expect(screen.queryByTestId('modal-catalogo-ejercicios')).not.toBeInTheDocument();
 
     // Día 1 ahora tiene 2 ejercicios

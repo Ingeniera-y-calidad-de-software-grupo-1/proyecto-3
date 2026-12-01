@@ -50,6 +50,7 @@ import { CancelarSesionUseCase } from '../src/application/sesiones/casos-uso/can
 import { FinalizarSesionUseCase } from '../src/application/sesiones/casos-uso/finalizar-sesion.use-case';
 import { GuardarAvanceSesionUseCase } from '../src/application/sesiones/casos-uso/guardar-avance-sesion.use-case';
 import { IniciarEntrenamientoUseCase } from '../src/application/sesiones/casos-uso/iniciar-entrenamiento.use-case';
+import { RegistrarEncuestaWellnessUseCase } from '../src/application/sesiones/casos-uso/registrar-encuesta-wellness.use-case';
 import { ListarMisSesionesAlumnoUseCase } from '../src/application/sesiones/casos-uso/listar-mis-sesiones-alumno.use-case';
 import { ListarSesionesAlumnoProfesorUseCase } from '../src/application/sesiones/casos-uso/listar-sesiones-alumno-profesor.use-case';
 import { ObtenerMiSesionAlumnoUseCase } from '../src/application/sesiones/casos-uso/obtener-mi-sesion-alumno.use-case';
@@ -417,6 +418,10 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
         { provide: ListarMisPlanesAlumnoUseCase, useValue: listarMisPlanesAlumnoUseCase },
         { provide: ObtenerMiPlanPublicadoUseCase, useValue: obtenerMiPlanPublicadoUseCase },
         { provide: IniciarEntrenamientoUseCase, useValue: iniciarEntrenamientoUseCase },
+        {
+          provide: RegistrarEncuestaWellnessUseCase,
+          useValue: new RegistrarEncuestaWellnessUseCase(unidadDeTrabajo, reloj),
+        },
         { provide: GuardarAvanceSesionUseCase, useValue: guardarAvanceSesionUseCase },
         { provide: FinalizarSesionUseCase, useValue: finalizarSesionUseCase },
         { provide: CancelarSesionUseCase, useValue: cancelarSesionUseCase },
@@ -763,6 +768,13 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
         planId,
         diaPlanId: dia1Id,
         semana: 2,
+        wellness: {
+          fatiga: 4,
+          calidadSueno: 4,
+          dolorMuscular: 4,
+          nivelEstres: 4,
+          estadoAnimico: 4,
+        },
       })
       .expect(200);
 
@@ -810,6 +822,13 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
         planId,
         diaPlanId: dia1Id,
         semana: 2,
+        wellness: {
+          fatiga: 4,
+          calidadSueno: 4,
+          dolorMuscular: 4,
+          nivelEstres: 4,
+          estadoAnimico: 4,
+        },
       })
       .expect(200);
 
@@ -1254,5 +1273,230 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
       })
       .expect(400);
     expect(resPublicarInc.body.codigo).toBe('PRESCRIPCION_INCOMPLETA');
+  });
+
+  it('calentamiento por día E2E (MySQL): guardar borrador, recargar, publicar con snapshot independiente del catálogo, consultar como alumno y finalizar sesión sin valorar calentamiento', async () => {
+    const hoyArgentina = obtenerFechaLocalArgentina(new Date());
+    const adminAuth = await autenticarEnServidor(app, 'admin@gimnasio.local', 'Admin1234!');
+
+    const sufijo = Math.random().toString(36).substring(2, 7);
+    await request(app.getHttpServer())
+      .post('/api/profesores')
+      .set('Cookie', adminAuth.cookies)
+      .set('X-CSRF-Token', adminAuth.csrfToken)
+      .send({
+        nombre: `Profesor Calentamiento ${sufijo}`,
+        correo: `profcal_${sufijo}@gimnasio.local`,
+        contrasenaInicial: 'ProfCal1234!',
+      })
+      .expect(201);
+    const profesorAuth = await autenticarEnServidor(
+      app,
+      `profcal_${sufijo}@gimnasio.local`,
+      'ProfCal1234!',
+    );
+
+    const resAlumno = await request(app.getHttpServer())
+      .post('/api/alumnos')
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        nombre: `Alumno Calentamiento ${sufijo}`,
+        correo: `alucal_${sufijo}@gimnasio.local`,
+        contrasenaInicial: 'AluCal1234!',
+        telefono: '1144556677',
+      })
+      .expect(201);
+    const alumnoId = resAlumno.body.alumno.id;
+    const alumnoAuth = await autenticarEnServidor(
+      app,
+      `alucal_${sufijo}@gimnasio.local`,
+      'AluCal1234!',
+    );
+
+    const resEjCal = await request(app.getHttpServer())
+      .post('/api/ejercicios')
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        nombre: `Movilidad Hombros ${sufijo}`,
+        grupoMuscular: 'Hombros',
+        modalidad: 'REPETICIONES',
+        admiteCarga: false,
+        indicaciones: 'Indicaciones originales de movilidad.',
+        urlVideo: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      })
+      .expect(201);
+    const ejCalId = resEjCal.body.ejercicio.id;
+
+    const resEjPrin = await request(app.getHttpServer())
+      .post('/api/ejercicios')
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        nombre: `Press Militar ${sufijo}`,
+        grupoMuscular: 'Hombros',
+        modalidad: 'REPETICIONES',
+        admiteCarga: true,
+        convencionCarga: 'TOTAL',
+        indicaciones: 'Core firme.',
+      })
+      .expect(201);
+    const ejPrinId = resEjPrin.body.ejercicio.id;
+
+    // 1. Crear borrador con calentamiento + principal en E1
+    const resCrear = await request(app.getHttpServer())
+      .post(`/api/alumnos/${alumnoId}/planes`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        nombre: 'Plan con Calentamiento MySQL',
+        objetivoEntrenamiento: 'Fuerza hombros',
+        preparacionFisica: '5 min bici suave',
+        modalidad: 'CIRCUITO_SEMANAL',
+        semanas: 2,
+        fechaInicioPropuesta: hoyArgentina,
+        dias: [
+          {
+            id: 'dia-cal-1',
+            calentamiento: [
+              {
+                id: 'cal-oc-1',
+                ejercicioId: ejCalId,
+                cantidadSeries: 2,
+                repeticionesPrescritas: 12,
+                notaCalentamiento: 'Lento y sin dolor',
+              },
+            ],
+            ocurrencias: [
+              {
+                id: 'prin-oc-1',
+                ejercicioId: ejPrinId,
+                bloque: 'E1',
+                cargaKg: 40,
+              },
+            ],
+          },
+        ],
+        configuracionEstructuras: [
+          {
+            estructura: 'E1',
+            micropausaSegundos: 30,
+            macropausaSegundos: 90,
+            semanas: [
+              { semana: 1, vueltas: 2, repeticiones: 8, rirObjetivo: 2 },
+              { semana: 2, vueltas: 3, repeticiones: 8, rirObjetivo: 1 },
+            ],
+          },
+        ],
+      })
+      .expect(201);
+
+    const planId = resCrear.body.plan.id;
+
+    // 2. Recargar borrador desde MySQL y verificar persistencia de calentamiento
+    const resRecargar = await request(app.getHttpServer())
+      .get(`/api/planes/${planId}`)
+      .set('Cookie', profesorAuth.cookies)
+      .expect(200);
+
+    expect(resRecargar.body.plan.dias[0].calentamiento).toHaveLength(1);
+    expect(resRecargar.body.plan.dias[0].calentamiento[0].id).toBe('cal-oc-1');
+    expect(resRecargar.body.plan.dias[0].calentamiento[0].cantidadSeries).toBe(2);
+    expect(resRecargar.body.plan.dias[0].calentamiento[0].repeticionesPrescritas).toBe(12);
+    expect(resRecargar.body.plan.dias[0].calentamiento[0].notaCalentamiento).toBe(
+      'Lento y sin dolor',
+    );
+    expect(resRecargar.body.plan.dias[0].calentamiento[0].videoId).toBe('dQw4w9WgXcQ');
+
+    // 3. Publicar el plan
+    await request(app.getHttpServer())
+      .post(`/api/planes/${planId}/publicar`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        revisionEsperada: 1,
+        fechaInicio: hoyArgentina,
+        semanas: 2,
+      })
+      .expect(200);
+
+    // 4. Editar el ejercicio de calentamiento en el catálogo después de publicar (indicaciones nuevas)
+    await request(app.getHttpServer())
+      .put(`/api/ejercicios/${ejCalId}`)
+      .set('Cookie', profesorAuth.cookies)
+      .set('X-CSRF-Token', profesorAuth.csrfToken)
+      .send({
+        nombre: `Movilidad Hombros ${sufijo}`,
+        grupoMuscular: 'Hombros',
+        modalidad: 'REPETICIONES',
+        admiteCarga: false,
+        indicaciones: 'Indicaciones modificadas posteriormente.',
+      })
+      .expect(200);
+
+    // 5. El alumno consulta su plan publicado y ve el snapshot original congelado del calentamiento
+    const resPlanAlumno = await request(app.getHttpServer())
+      .get(`/api/mis-planes/${planId}`)
+      .set('Cookie', alumnoAuth.cookies)
+      .expect(200);
+
+    expect(resPlanAlumno.body.plan.dias[0].calentamiento).toHaveLength(1);
+    expect(resPlanAlumno.body.plan.dias[0].calentamiento[0].nombreEjercicio).toBe(
+      `Movilidad Hombros ${sufijo}`,
+    );
+    expect(resPlanAlumno.body.plan.dias[0].calentamiento[0].indicaciones).toBe(
+      'Indicaciones originales de movilidad.',
+    );
+
+    // 6. El alumno inicia entrenamiento (Semana 1) y recibe calentamiento 1 sola vez + 1 ejercicio principal
+    const resIniciar = await request(app.getHttpServer())
+      .post('/api/mis-sesiones/iniciar')
+      .set('Cookie', alumnoAuth.cookies)
+      .set('X-CSRF-Token', alumnoAuth.csrfToken)
+      .send({
+        planId,
+        diaPlanId: 'dia-cal-1',
+        semana: 1,
+        wellness: {
+          fatiga: 4,
+          calidadSueno: 4,
+          dolorMuscular: 4,
+          nivelEstres: 4,
+          estadoAnimico: 4,
+        },
+      })
+      .expect(200);
+
+    const sesion = resIniciar.body.sesion;
+    expect(sesion.calentamiento).toHaveLength(1);
+    expect(sesion.calentamiento[0].nombreEjercicio).toBe(`Movilidad Hombros ${sufijo}`);
+    expect(sesion.calentamiento[0].notaCalentamiento).toBe('Lento y sin dolor');
+    expect(sesion.ejercicios).toHaveLength(1);
+
+    // 7. Finalizar sesión registrando solo el ejercicio principal (sin tocar ni valorar calentamiento)
+    const ejSesId = sesion.ejercicios[0].id;
+    const resFin = await request(app.getHttpServer())
+      .post(`/api/mis-sesiones/${sesion.id}/finalizar`)
+      .set('Cookie', alumnoAuth.cookies)
+      .set('X-CSRF-Token', alumnoAuth.csrfToken)
+      .send({
+        revisionEsperada: sesion.revision,
+        ejercicios: [
+          {
+            ejercicioEnSesionId: ejSesId,
+            percepcion: 'ADECUADA',
+            series: [
+              { ordinal: 1, estado: 'REALIZADA', cumplioObjetivo: true, cargaKg: 40 },
+              { ordinal: 2, estado: 'REALIZADA', cumplioObjetivo: true, cargaKg: 40 },
+            ],
+          },
+        ],
+      })
+      .expect(200);
+
+    expect(resFin.body.sesion.estado).toBe('FINALIZADA');
+    expect(resFin.body.sesion.resumenSemaforo).toEqual({ verdes: 1, amarillos: 0, rojos: 0 });
+    expect(resFin.body.sesion.calentamiento).toHaveLength(1);
   });
 });

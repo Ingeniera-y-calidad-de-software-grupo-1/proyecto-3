@@ -2,24 +2,39 @@ import { BloqueEstructura, BLOQUES_ESTRUCTURA_VALIDOS } from './bloque-estructur
 import { DatosPrescripcionBorrador } from './datos-prescripcion-borrador.vo';
 import { ErrorDominioPlan } from './errores-plan';
 import { OcurrenciaPlan } from './ocurrencia-plan.entity';
+import { SeccionDiaPlan } from './seccion-dia-plan.enum';
 
 /**
  * Entidad interna DiaPlan dentro del agregado PlanEntrenamiento (DOC-03-DOM §1.4 / §4.1).
  *
  * Conserva su identificador (`id`) aunque cambie su posición (`orden` 1..5) dentro del plan.
+ * Contiene las ocurrencias principales (`ocurrencias`) y una lista opcional de ejercicios
+ * de calentamiento (`calentamiento`) que no pertenecen a las estructuras E1/E2/E3.
  */
 export class DiaPlan {
   private readonly _id: string;
   private _orden: number;
   private _ocurrencias: OcurrenciaPlan[];
+  private _calentamiento: OcurrenciaPlan[];
 
-  private constructor(id: string, orden: number, ocurrencias: OcurrenciaPlan[]) {
+  private constructor(
+    id: string,
+    orden: number,
+    ocurrencias: OcurrenciaPlan[],
+    calentamiento: OcurrenciaPlan[],
+  ) {
     this._id = id;
     this._orden = orden;
     this._ocurrencias = ocurrencias;
+    this._calentamiento = calentamiento;
   }
 
-  public static crear(id: string, orden: number, ocurrencias: OcurrenciaPlan[] = []): DiaPlan {
+  public static crear(
+    id: string,
+    orden: number,
+    ocurrencias: OcurrenciaPlan[] = [],
+    calentamiento: OcurrenciaPlan[] = [],
+  ): DiaPlan {
     const idLimpio = (id ?? '').trim();
     if (!idLimpio) {
       throw new ErrorDominioPlan(
@@ -37,7 +52,18 @@ export class DiaPlan {
     const copiaOrdenada = [...ocurrencias].sort((a, b) => a.orden - b.orden);
     copiaOrdenada.forEach((oc, idx) => oc.actualizarOrdenInterno(idx + 1));
 
-    return new DiaPlan(idLimpio, orden, copiaOrdenada);
+    const copiaCalentamiento = [...calentamiento].sort((a, b) => a.orden - b.orden);
+    for (const cal of copiaCalentamiento) {
+      if (cal.seccion !== SeccionDiaPlan.CALENTAMIENTO || cal.bloque !== null) {
+        throw new ErrorDominioPlan(
+          'DATOS_PLAN_INVALIDOS',
+          'Los ejercicios de la sección Calentamiento deben pertenecer a la sección CALENTAMIENTO y no pueden asignarse a bloques E1/E2/E3.',
+        );
+      }
+    }
+    copiaCalentamiento.forEach((cal, idx) => cal.actualizarOrdenInterno(idx + 1));
+
+    return new DiaPlan(idLimpio, orden, copiaOrdenada, copiaCalentamiento);
   }
 
   public actualizarOrdenInterno(nuevoOrden: number): void {
@@ -160,5 +186,9 @@ export class DiaPlan {
 
   public get ocurrencias(): readonly OcurrenciaPlan[] {
     return [...this._ocurrencias];
+  }
+
+  public get calentamiento(): readonly OcurrenciaPlan[] {
+    return [...this._calentamiento];
   }
 }

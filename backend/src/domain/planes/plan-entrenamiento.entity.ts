@@ -17,6 +17,7 @@ import { FichaEjercicio } from './ficha-ejercicio.vo';
 import { ModalidadPlan } from './modalidad-plan.enum';
 import { OcurrenciaPlan } from './ocurrencia-plan.entity';
 import { Prescripcion } from './prescripcion.vo';
+import { SeccionDiaPlan } from './seccion-dia-plan.enum';
 import { VigenciaPlan } from './vigencia-plan.vo';
 
 export interface PropiedadesPlanEntrenamiento {
@@ -51,6 +52,16 @@ export interface DatosCrearBorradorPlan {
   configuracionEstructuras?: EntradaConfiguracionEstructura[];
 }
 
+export interface EntradaCalentamientoBorrador {
+  id: string;
+  ejercicio: Ejercicio;
+  notaCalentamiento?: string | null;
+  datosPrescripcion: Pick<
+    EntradaDatosPrescripcionBorrador,
+    'cantidadSeries' | 'repeticionesPrescritas' | 'segundosPrescritos'
+  >;
+}
+
 export interface EntradaDiaBorrador {
   id: string;
   ocurrencias: Array<{
@@ -62,6 +73,7 @@ export interface EntradaDiaBorrador {
       'modalidadReferencia' | 'admiteCargaReferencia' | 'convencionCargaReferencia'
     >;
   }>;
+  calentamiento?: EntradaCalentamientoBorrador[];
 }
 
 export interface DatosActualizarBorradorPlan {
@@ -487,9 +499,13 @@ export class PlanEntrenamiento {
       const idsDiasVistos = new Set<string>();
       const idsOcurrenciasVistos = new Set<string>();
       const ocurrenciasPreviasPorId = new Map<string, OcurrenciaPlan>();
+      const calentamientoPrevioPorId = new Map<string, OcurrenciaPlan>();
       for (const diaPrevio of this._dias) {
         for (const ocPrevia of diaPrevio.ocurrencias) {
           ocurrenciasPreviasPorId.set(ocPrevia.id, ocPrevia);
+        }
+        for (const calPrevia of diaPrevio.calentamiento) {
+          calentamientoPrevioPorId.set(calPrevia.id, calPrevia);
         }
       }
 
@@ -566,12 +582,80 @@ export class PlanEntrenamiento {
             id: idOcLimpio,
             ejercicioId: ocInput.ejercicio.id,
             orden: idxOc + 1,
+            seccion: SeccionDiaPlan.PRINCIPAL,
             bloque,
             datosBorrador,
           });
         });
 
-        return DiaPlan.crear(idDiaLimpio, idxDia + 1, ocurrenciasDia);
+        const calentamientoInput = diaInput.calentamiento ?? [];
+        if (!Array.isArray(calentamientoInput)) {
+          throw new ErrorDominioPlan(
+            'ESTRUCTURA_PLAN_INVALIDA',
+            `La sección de calentamiento del Día ${idxDia + 1} no tiene un formato válido.`,
+          );
+        }
+
+        const calentamientoDia = calentamientoInput.map((calInput, idxCal) => {
+          const idCalLimpio = (calInput.id ?? '').trim();
+          if (!idCalLimpio || idsOcurrenciasVistos.has(idCalLimpio)) {
+            throw new ErrorDominioPlan(
+              'ESTRUCTURA_PLAN_INVALIDA',
+              'Cada ocurrencia de calentamiento del plan debe tener un identificador único.',
+            );
+          }
+          idsOcurrenciasVistos.add(idCalLimpio);
+
+          const calPrevia = calentamientoPrevioPorId.get(idCalLimpio);
+          const esNuevaIncorporacion =
+            !calPrevia || calPrevia.ejercicioId !== calInput.ejercicio.id;
+
+          if (esNuevaIncorporacion && !calInput.ejercicio.activo) {
+            throw new ErrorDominioPlan(
+              'EJERCICIO_INACTIVO_EN_PLAN',
+              `El ejercicio "${calInput.ejercicio.nombre}" se encuentra desactivado y no puede agregarse al calentamiento del borrador.`,
+            );
+          }
+
+          const modalidadRef = calPrevia
+            ? calPrevia.datosBorrador.modalidadReferencia
+            : calInput.ejercicio.modalidad;
+          const admiteCargaRef = calPrevia
+            ? calPrevia.datosBorrador.admiteCargaReferencia
+            : calInput.ejercicio.admiteCarga;
+          const convencionRef = calPrevia
+            ? calPrevia.datosBorrador.convencionCargaReferencia
+            : calInput.ejercicio.convencionCarga;
+
+          const datosBorrador = DatosPrescripcionBorrador.crear({
+            modalidadReferencia: modalidadRef,
+            admiteCargaReferencia: admiteCargaRef,
+            convencionCargaReferencia: convencionRef,
+            cantidadSeries: calInput.datosPrescripcion?.cantidadSeries ?? null,
+            repeticionesPrescritas:
+              modalidadRef === ModalidadEjercicio.REPETICIONES
+                ? (calInput.datosPrescripcion?.repeticionesPrescritas ?? null)
+                : null,
+            segundosPrescritos:
+              modalidadRef === ModalidadEjercicio.TIEMPO
+                ? (calInput.datosPrescripcion?.segundosPrescritos ?? null)
+                : null,
+            descansoSegundos: null,
+            cargaKg: null,
+          });
+
+          return OcurrenciaPlan.crearEnBorrador({
+            id: idCalLimpio,
+            ejercicioId: calInput.ejercicio.id,
+            orden: idxCal + 1,
+            seccion: SeccionDiaPlan.CALENTAMIENTO,
+            bloque: null,
+            notaCalentamiento: calInput.notaCalentamiento ?? null,
+            datosBorrador,
+          });
+        });
+
+        return DiaPlan.crear(idDiaLimpio, idxDia + 1, ocurrenciasDia, calentamientoDia);
       });
     } else if (
       this._modalidad === ModalidadPlan.INDIVIDUAL &&
@@ -593,11 +677,12 @@ export class PlanEntrenamiento {
             id: oc.id,
             ejercicioId: oc.ejercicioId,
             orden: oc.orden,
+            seccion: SeccionDiaPlan.PRINCIPAL,
             bloque: oc.bloque ?? BloqueEstructura.E1,
             datosBorrador,
           });
         });
-        return DiaPlan.crear(dia.id, dia.orden, ocurrenciasDia);
+        return DiaPlan.crear(dia.id, dia.orden, ocurrenciasDia, [...dia.calentamiento]);
       });
     }
 
@@ -893,6 +978,73 @@ export class PlanEntrenamiento {
 
         consolidacionesPendientes.push({ ocurrencia, ficha, prescripcion });
       }
+
+      // Validar y consolidar ejercicios opcionales de calentamiento del día (prescripción fija, sin carga ni RIR)
+      for (const calentamiento of dia.calentamiento) {
+        const ejercicio = datos.ejerciciosPorId.get(calentamiento.ejercicioId);
+        const etiquetaContexto = `${dia.etiqueta}, calentamiento #${calentamiento.orden}`;
+
+        if (!ejercicio) {
+          throw new ErrorDominioPlan(
+            'EJERCICIO_INACTIVO_EN_PLAN',
+            `El ejercicio en ${etiquetaContexto} no existe en el catálogo.`,
+          );
+        }
+
+        if (!ejercicio.activo) {
+          throw new ErrorDominioPlan(
+            'EJERCICIO_INACTIVO_EN_PLAN',
+            `No se puede publicar el plan porque el ejercicio "${ejercicio.nombre}" (${etiquetaContexto}) fue desactivado en el catálogo. Reemplazalo o quitalo del borrador antes de publicar (MCA-03.5).`,
+          );
+        }
+
+        const ficha = FichaEjercicio.desdeEjercicio(ejercicio);
+        const borrador = calentamiento.datosBorrador;
+
+        if (borrador.cantidadSeries === null || borrador.cantidadSeries < 1) {
+          throw new ErrorDominioPlan(
+            'PRESCRIPCION_INCOMPLETA',
+            `Para publicar el plan es obligatorio definir las series de calentamiento en ${etiquetaContexto} ("${ficha.nombre}").`,
+          );
+        }
+
+        if (
+          ficha.modalidad === ModalidadEjercicio.REPETICIONES &&
+          (borrador.repeticionesPrescritas === null || borrador.repeticionesPrescritas < 1)
+        ) {
+          throw new ErrorDominioPlan(
+            'PRESCRIPCION_INCOMPLETA',
+            `Para publicar el plan es obligatorio definir las repeticiones de calentamiento en ${etiquetaContexto} ("${ficha.nombre}").`,
+          );
+        }
+
+        if (
+          ficha.modalidad === ModalidadEjercicio.TIEMPO &&
+          (borrador.segundosPrescritos === null || borrador.segundosPrescritos < 1)
+        ) {
+          throw new ErrorDominioPlan(
+            'PRESCRIPCION_INCOMPLETA',
+            `Para publicar el plan es obligatorio definir los segundos de calentamiento en ${etiquetaContexto} ("${ficha.nombre}").`,
+          );
+        }
+
+        const prescripcion = Prescripcion.crear({
+          modalidad: ficha.modalidad,
+          admiteCarga: ficha.admiteCarga,
+          convencionCarga: ficha.convencionCarga,
+          cantidadSeries: borrador.cantidadSeries,
+          repeticionesPrescritas:
+            ficha.modalidad === ModalidadEjercicio.REPETICIONES
+              ? borrador.repeticionesPrescritas
+              : null,
+          segundosPrescritos:
+            ficha.modalidad === ModalidadEjercicio.TIEMPO ? borrador.segundosPrescritos : null,
+          descansoSegundos: 0,
+          cargaKg: null,
+        });
+
+        consolidacionesPendientes.push({ ocurrencia: calentamiento, ficha, prescripcion });
+      }
     }
 
     for (const item of consolidacionesPendientes) {
@@ -1027,6 +1179,9 @@ export class PlanEntrenamiento {
     for (const dia of this._dias) {
       for (const oc of dia.ocurrencias) {
         ids.add(oc.ejercicioId);
+      }
+      for (const cal of dia.calentamiento) {
+        ids.add(cal.ejercicioId);
       }
     }
     return Array.from(ids).sort((a, b) => a.localeCompare(b));

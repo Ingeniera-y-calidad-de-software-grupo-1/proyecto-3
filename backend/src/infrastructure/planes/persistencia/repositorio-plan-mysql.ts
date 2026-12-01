@@ -22,15 +22,18 @@ import { PlanEntrenamiento } from '../../../domain/planes/plan-entrenamiento.ent
 import { Prescripcion } from '../../../domain/planes/prescripcion.vo';
 import {
   RepositorioPlan,
+  VistaCalentamientoPlan,
   VistaConfiguracionEstructuraDto,
   VistaDetallePlan,
   VistaDiaPlan,
   VistaOcurrenciaPlan,
   VistaResumenPlan,
 } from '../../../domain/planes/repositorio-plan.interface';
+import { SeccionDiaPlan } from '../../../domain/planes/seccion-dia-plan.enum';
 import { VigenciaPlan } from '../../../domain/planes/vigencia-plan.vo';
 import { EjercicioOrmEntity } from '../../catalogo/persistencia/ejercicio.orm-entity';
 import { CuentaOrmEntity } from '../../identidad/persistencia/cuenta.orm-entity';
+import { CalentamientoDiaPlanOrmEntity } from './calentamiento-dia-plan.orm-entity';
 import { DiaPlanOrmEntity } from './dia-plan.orm-entity';
 import { OcurrenciaPlanOrmEntity } from './ocurrencia-plan.orm-entity';
 import { PlanEntrenamientoOrmEntity } from './plan-entrenamiento.orm-entity';
@@ -42,6 +45,7 @@ export class RepositorioPlanMysql implements RepositorioPlan {
   private readonly repoPlan: Repository<PlanEntrenamientoOrmEntity>;
   private readonly repoDia: Repository<DiaPlanOrmEntity>;
   private readonly repoOcurrencia: Repository<OcurrenciaPlanOrmEntity>;
+  private readonly repoCalentamiento: Repository<CalentamientoDiaPlanOrmEntity>;
   private readonly repoEjercicio: Repository<EjercicioOrmEntity>;
   private readonly repoCuenta: Repository<CuentaOrmEntity>;
   private readonly repoEstructuraConfig: Repository<PlanEstructuraConfigOrmEntity>;
@@ -69,6 +73,9 @@ export class RepositorioPlanMysql implements RepositorioPlan {
     this.repoOcurrencia = manager
       ? manager.getRepository(OcurrenciaPlanOrmEntity)
       : repoOcurrenciaOpcional;
+    this.repoCalentamiento = manager
+      ? manager.getRepository(CalentamientoDiaPlanOrmEntity)
+      : repoDiaOpcional.manager.getRepository(CalentamientoDiaPlanOrmEntity);
     this.repoEjercicio = manager
       ? manager.getRepository(EjercicioOrmEntity)
       : repoEjercicioOpcional;
@@ -103,10 +110,11 @@ export class RepositorioPlanMysql implements RepositorioPlan {
 
     await this.repoPlan.save(entidadPlan);
 
-    // Reemplazar días y ocurrencias del agregado preservando sus identificadores propios
+    // Reemplazar días, ocurrencias y calentamiento del agregado preservando sus identificadores propios
     const diasPrevios = await this.repoDia.find({ where: { planId: plan.id } });
     if (diasPrevios.length > 0) {
       const idsDiasPrevios = diasPrevios.map((d) => d.id);
+      await this.repoCalentamiento.delete({ diaPlanId: In(idsDiasPrevios) });
       await this.repoOcurrencia.delete({ diaPlanId: In(idsDiasPrevios) });
       await this.repoDia.delete({ planId: plan.id });
     }
@@ -156,6 +164,39 @@ export class RepositorioPlanMysql implements RepositorioPlan {
         });
 
         await this.repoOcurrencia.save(entidadOc);
+      }
+
+      for (const cal of dia.calentamiento) {
+        const ficha = cal.fichaPublicada;
+        const presc = cal.prescripcionPublicada;
+        const borrador = cal.datosBorrador;
+
+        const entidadCal = this.repoCalentamiento.create({
+          id: cal.id,
+          diaPlanId: dia.id,
+          ejercicioId: cal.ejercicioId,
+          orden: cal.orden,
+          modalidadReferencia: ficha ? ficha.modalidad : borrador.modalidadReferencia,
+          admiteCargaReferencia: ficha ? ficha.admiteCarga : borrador.admiteCargaReferencia,
+          convencionCargaReferencia: ficha
+            ? ficha.convencionCarga
+            : borrador.convencionCargaReferencia,
+          cantidadSeries: presc ? presc.cantidadSeries : borrador.cantidadSeries,
+          repeticionesPrescritas: presc
+            ? presc.repeticionesPrescritas
+            : borrador.repeticionesPrescritas,
+          segundosPrescritos: presc ? presc.segundosPrescritos : borrador.segundosPrescritos,
+          notaCalentamiento: cal.notaCalentamiento,
+          fichaNombre: ficha ? ficha.nombre : null,
+          fichaGrupoMuscular: ficha ? ficha.grupoMuscular : null,
+          fichaModalidad: ficha ? ficha.modalidad : null,
+          fichaAdmiteCarga: ficha ? ficha.admiteCarga : null,
+          fichaConvencionCarga: ficha ? ficha.convencionCarga : null,
+          fichaIndicaciones: ficha ? ficha.indicaciones : null,
+          fichaVideoId: ficha && ficha.video ? ficha.video.videoId : null,
+        });
+
+        await this.repoCalentamiento.save(entidadCal);
       }
     }
 
@@ -311,8 +352,20 @@ export class RepositorioPlanMysql implements RepositorioPlan {
             order: { orden: 'ASC' },
           })
         : [];
+    const filasCalentamiento =
+      idsDias.length > 0
+        ? await this.repoCalentamiento.find({
+            where: { diaPlanId: In(idsDias) },
+            order: { orden: 'ASC' },
+          })
+        : [];
 
-    const idsEjercicios = Array.from(new Set(filasOcurrencias.map((o) => o.ejercicioId)));
+    const idsEjercicios = Array.from(
+      new Set([
+        ...filasOcurrencias.map((o) => o.ejercicioId),
+        ...filasCalentamiento.map((c) => c.ejercicioId),
+      ]),
+    );
     const filasEjercicios =
       idsEjercicios.length > 0
         ? await this.repoEjercicio.find({ where: { id: In(idsEjercicios) } })
@@ -327,6 +380,13 @@ export class RepositorioPlanMysql implements RepositorioPlan {
       const lista = ocurrenciasPorDia.get(oc.diaPlanId) ?? [];
       lista.push(oc);
       ocurrenciasPorDia.set(oc.diaPlanId, lista);
+    }
+
+    const calentamientoPorDia = new Map<string, CalentamientoDiaPlanOrmEntity[]>();
+    for (const cal of filasCalentamiento) {
+      const lista = calentamientoPorDia.get(cal.diaPlanId) ?? [];
+      lista.push(cal);
+      calentamientoPorDia.set(cal.diaPlanId, lista);
     }
 
     const estado = filaPlan.estado as EstadoPlan;
@@ -399,10 +459,57 @@ export class RepositorioPlanMysql implements RepositorioPlan {
         };
       });
 
+      const cals = (calentamientoPorDia.get(dia.id) ?? []).sort((a, b) => a.orden - b.orden);
+      const calentamientoVista: VistaCalentamientoPlan[] = cals.map((cal) => {
+        const ejCatalogo = ejerciciosPorId.get(cal.ejercicioId);
+        const activoEnCatalogo = ejCatalogo ? Boolean(ejCatalogo.activo) : false;
+
+        if (estado === EstadoPlan.PUBLICADO && cal.fichaNombre && cal.fichaModalidad) {
+          const refVideo = ReferenciaVideo.desdeIdPersistido(cal.fichaVideoId);
+          return {
+            id: cal.id,
+            ejercicioId: cal.ejercicioId,
+            orden: cal.orden,
+            nombreEjercicio: cal.fichaNombre,
+            grupoMuscular: cal.fichaGrupoMuscular ?? '',
+            modalidad: cal.fichaModalidad as ModalidadEjercicio,
+            indicaciones: cal.fichaIndicaciones ?? null,
+            videoId: refVideo ? refVideo.videoId : null,
+            videoUrlEmbed: refVideo ? refVideo.urlEmbed : null,
+            videoUrlExterna: refVideo ? refVideo.urlCanonicaWatch : null,
+            ejercicioActivoEnCatalogo: activoEnCatalogo,
+            cantidadSeries: cal.cantidadSeries ?? null,
+            repeticionesPrescritas: cal.repeticionesPrescritas ?? null,
+            segundosPrescritos: cal.segundosPrescritos ?? null,
+            notaCalentamiento: cal.notaCalentamiento ?? null,
+          };
+        }
+
+        const refVideoCatalogo = ReferenciaVideo.desdeIdPersistido(ejCatalogo?.videoId ?? null);
+        return {
+          id: cal.id,
+          ejercicioId: cal.ejercicioId,
+          orden: cal.orden,
+          nombreEjercicio: ejCatalogo?.nombre ?? 'Ejercicio no disponible',
+          grupoMuscular: ejCatalogo?.grupoMuscular ?? '',
+          modalidad: cal.modalidadReferencia as ModalidadEjercicio,
+          indicaciones: ejCatalogo?.indicaciones ?? null,
+          videoId: refVideoCatalogo ? refVideoCatalogo.videoId : null,
+          videoUrlEmbed: refVideoCatalogo ? refVideoCatalogo.urlEmbed : null,
+          videoUrlExterna: refVideoCatalogo ? refVideoCatalogo.urlCanonicaWatch : null,
+          ejercicioActivoEnCatalogo: activoEnCatalogo,
+          cantidadSeries: cal.cantidadSeries ?? null,
+          repeticionesPrescritas: cal.repeticionesPrescritas ?? null,
+          segundosPrescritos: cal.segundosPrescritos ?? null,
+          notaCalentamiento: cal.notaCalentamiento ?? null,
+        };
+      });
+
       return {
         id: dia.id,
         orden: dia.orden,
         etiqueta: `Día ${dia.orden}`,
+        calentamiento: calentamientoVista,
         ocurrencias: ocurrenciasVista,
       };
     });
@@ -487,12 +594,26 @@ export class RepositorioPlanMysql implements RepositorioPlan {
             order: { orden: 'ASC' },
           })
         : [];
+    const filasCalentamiento =
+      idsDias.length > 0
+        ? await this.repoCalentamiento.find({
+            where: { diaPlanId: In(idsDias) },
+            order: { orden: 'ASC' },
+          })
+        : [];
 
     const ocurrenciasPorDia = new Map<string, OcurrenciaPlanOrmEntity[]>();
     for (const oc of filasOcurrencias) {
       const lista = ocurrenciasPorDia.get(oc.diaPlanId) ?? [];
       lista.push(oc);
       ocurrenciasPorDia.set(oc.diaPlanId, lista);
+    }
+
+    const calentamientoPorDia = new Map<string, CalentamientoDiaPlanOrmEntity[]>();
+    for (const cal of filasCalentamiento) {
+      const lista = calentamientoPorDia.get(cal.diaPlanId) ?? [];
+      lista.push(cal);
+      calentamientoPorDia.set(cal.diaPlanId, lista);
     }
 
     const estado = filaPlan.estado as EstadoPlan;
@@ -584,7 +705,62 @@ export class RepositorioPlanMysql implements RepositorioPlan {
         });
       });
 
-      return DiaPlan.crear(filaDia.id, filaDia.orden, ocsDominio);
+      const calsFila = (calentamientoPorDia.get(filaDia.id) ?? []).sort(
+        (a, b) => a.orden - b.orden,
+      );
+      const calsDominio: OcurrenciaPlan[] = calsFila.map((cal) => {
+        const datosBorrador = DatosPrescripcionBorrador.crear({
+          modalidadReferencia: cal.modalidadReferencia as ModalidadEjercicio,
+          admiteCargaReferencia: Boolean(cal.admiteCargaReferencia),
+          convencionCargaReferencia:
+            (cal.convencionCargaReferencia as ConvencionCarga | null) ?? null,
+          cantidadSeries: cal.cantidadSeries ?? null,
+          repeticionesPrescritas: cal.repeticionesPrescritas ?? null,
+          segundosPrescritos: cal.segundosPrescritos ?? null,
+          descansoSegundos: null,
+          cargaKg: null,
+        });
+
+        let fichaPublicada: FichaEjercicio | null = null;
+        let prescripcionPublicada: Prescripcion | null = null;
+
+        if (estado === EstadoPlan.PUBLICADO && cal.fichaNombre && cal.fichaModalidad) {
+          fichaPublicada = FichaEjercicio.reconstruir({
+            nombre: cal.fichaNombre,
+            grupoMuscular: cal.fichaGrupoMuscular ?? '',
+            modalidad: cal.fichaModalidad as ModalidadEjercicio,
+            admiteCarga: Boolean(cal.fichaAdmiteCarga),
+            convencionCarga: (cal.fichaConvencionCarga as ConvencionCarga | null) ?? null,
+            indicaciones: cal.fichaIndicaciones ?? null,
+            video: ReferenciaVideo.desdeIdPersistido(cal.fichaVideoId),
+          });
+
+          prescripcionPublicada = Prescripcion.crear({
+            modalidad: fichaPublicada.modalidad,
+            admiteCarga: fichaPublicada.admiteCarga,
+            convencionCarga: fichaPublicada.convencionCarga,
+            cantidadSeries: cal.cantidadSeries!,
+            repeticionesPrescritas: cal.repeticionesPrescritas ?? null,
+            segundosPrescritos: cal.segundosPrescritos ?? null,
+            descansoSegundos: 0,
+            cargaKg: null,
+          });
+        }
+
+        return OcurrenciaPlan.reconstruir({
+          id: cal.id,
+          ejercicioId: cal.ejercicioId,
+          orden: cal.orden,
+          seccion: SeccionDiaPlan.CALENTAMIENTO,
+          bloque: null,
+          notaCalentamiento: cal.notaCalentamiento ?? null,
+          datosBorrador,
+          fichaPublicada,
+          prescripcionPublicada,
+        });
+      });
+
+      return DiaPlan.crear(filaDia.id, filaDia.orden, ocsDominio, calsDominio);
     });
 
     const vigenciaPublicada =

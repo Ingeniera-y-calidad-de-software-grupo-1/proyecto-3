@@ -42,6 +42,7 @@ import { CancelarSesionUseCase } from '../src/application/sesiones/casos-uso/can
 import { FinalizarSesionUseCase } from '../src/application/sesiones/casos-uso/finalizar-sesion.use-case';
 import { GuardarAvanceSesionUseCase } from '../src/application/sesiones/casos-uso/guardar-avance-sesion.use-case';
 import { IniciarEntrenamientoUseCase } from '../src/application/sesiones/casos-uso/iniciar-entrenamiento.use-case';
+import { RegistrarEncuestaWellnessUseCase } from '../src/application/sesiones/casos-uso/registrar-encuesta-wellness.use-case';
 import { ListarMisSesionesAlumnoUseCase } from '../src/application/sesiones/casos-uso/listar-mis-sesiones-alumno.use-case';
 import { ListarSesionesAlumnoProfesorUseCase } from '../src/application/sesiones/casos-uso/listar-sesiones-alumno-profesor.use-case';
 import { ObtenerMiSesionAlumnoUseCase } from '../src/application/sesiones/casos-uso/obtener-mi-sesion-alumno.use-case';
@@ -428,6 +429,10 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
         { provide: ListarMisPlanesAlumnoUseCase, useValue: listarMisPlanesAlumnoUseCase },
         { provide: ObtenerMiPlanPublicadoUseCase, useValue: obtenerMiPlanPublicadoUseCase },
         { provide: IniciarEntrenamientoUseCase, useValue: iniciarEntrenamientoUseCase },
+        {
+          provide: RegistrarEncuestaWellnessUseCase,
+          useValue: new RegistrarEncuestaWellnessUseCase(unidadDeTrabajo, reloj),
+        },
         { provide: ObtenerMiSesionEnCursoUseCase, useValue: obtenerMiSesionEnCursoUseCase },
         { provide: GuardarAvanceSesionUseCase, useValue: guardarAvanceSesionUseCase },
         { provide: FinalizarSesionUseCase, useValue: finalizarSesionUseCase },

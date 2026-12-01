@@ -704,6 +704,105 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         />
       ) : null}
 
+      {/* Sección de Calentamiento (solo consulta, una vez por ocurrencia, sin seguimiento ni semáforo) */}
+      {(sesion.calentamiento?.length ?? 0) > 0 && (
+        <div className="plan-warmup-box" data-testid="sesion-calentamiento-section">
+          <div className="plan-warmup-header">
+            <div>
+              <strong style={{ color: '#92400e', fontSize: '1rem' }}>
+                Calentamiento ({sesion.calentamiento!.length} ejercicio(s))
+              </strong>
+              <p className="card-helper" style={{ margin: '0.2rem 0 0 0', color: '#92400e' }}>
+                Referencia previa a los bloques principales. No requiere registro por serie ni
+                valoración final.
+              </p>
+            </div>
+          </div>
+          <div className="form-stack" style={{ gap: '0.6rem' }}>
+            {sesion.calentamiento!.map((cal) => {
+              const videoAbiertoCal = videoAbiertoId === `cal-${cal.id}`;
+              return (
+                <div
+                  key={cal.id}
+                  className="profesor-item"
+                  style={{
+                    flexDirection: 'column',
+                    alignItems: 'stretch',
+                    gap: '0.5rem',
+                    background: '#ffffff',
+                    borderColor: '#fde68a',
+                    padding: '0.75rem 0.9rem',
+                  }}
+                  data-testid={`sesion-calentamiento-item-${cal.orden}`}
+                >
+                  <div className="list-header" style={{ marginBottom: 0 }}>
+                    <div>
+                      <div className="profesor-title-row">
+                        <span className="profesor-name">
+                          {cal.orden}. {cal.nombreEjercicio}
+                        </span>
+                        <span className="status-pill pill-info">{cal.grupoMuscular}</span>
+                      </div>
+                      <p
+                        className="card-helper"
+                        style={{ margin: '0.25rem 0 0 0', color: '#0f172a', fontWeight: 600 }}
+                      >
+                        {cal.cantidadSeries} serie(s) ×{' '}
+                        {cal.modalidad === 'REPETICIONES'
+                          ? `${cal.repeticionesPrescritas} repeticiones`
+                          : `${cal.segundosPrescritos} segundos`}
+                        {cal.notaCalentamiento ? ` • ${cal.notaCalentamiento}` : ''}
+                      </p>
+                      {cal.indicaciones && (
+                        <p className="card-helper" style={{ margin: '0.2rem 0 0 0' }}>
+                          <strong>Indicaciones:</strong> {cal.indicaciones}
+                        </p>
+                      )}
+                    </div>
+                    {cal.videoUrlEmbed && (
+                      <div className="form-actions" style={{ margin: 0 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm entrenamiento-btn-video"
+                          onClick={() =>
+                            setVideoAbiertoId(videoAbiertoCal ? null : `cal-${cal.id}`)
+                          }
+                          data-testid={`sesion-calentamiento-video-btn-${cal.orden}`}
+                        >
+                          {videoAbiertoCal ? 'Ocultar video' : 'Ver video'}
+                        </button>
+                        {cal.videoUrlExterna && (
+                          <a
+                            href={cal.videoUrlExterna}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-outline btn-sm entrenamiento-link-youtube"
+                          >
+                            YouTube ↗
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {videoAbiertoCal && cal.videoUrlEmbed && (
+                    <div>
+                      <iframe
+                        title={`Video de calentamiento: ${cal.nombreEjercicio}`}
+                        src={cal.videoUrlEmbed}
+                        width="100%"
+                        height="220"
+                        style={{ border: 0, borderRadius: '6px' }}
+                        allowFullScreen
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Lista de ocurrencias de ejercicios en la sesión */}
       {sesion.modalidad === 'CIRCUITO_SEMANAL' ? (
         /* Organización por Estructura y Vueltas: Bloque → Vuelta → Ejercicios (HU-06/HU-07 circuitos) */

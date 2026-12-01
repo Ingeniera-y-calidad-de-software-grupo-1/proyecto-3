@@ -9,6 +9,7 @@ import { CargaKg } from '../../../domain/planes/carga-kg.vo';
 import { FichaEjercicio } from '../../../domain/planes/ficha-ejercicio.vo';
 import { ModalidadPlan } from '../../../domain/planes/modalidad-plan.enum';
 import { Prescripcion } from '../../../domain/planes/prescripcion.vo';
+import { CalentamientoEnSesion } from '../../../domain/sesiones/calentamiento-en-sesion.entity';
 import { EjercicioEnSesion } from '../../../domain/sesiones/ejercicio-en-sesion.entity';
 import { EncuestaWellness } from '../../../domain/sesiones/encuesta-wellness.vo';
 import { EstadoSerie } from '../../../domain/sesiones/estado-serie.enum';
@@ -24,6 +25,7 @@ import {
 } from '../../../domain/sesiones/repositorio-sesion-entrenamiento.interface';
 import { SerieRegistrada } from '../../../domain/sesiones/serie-registrada.entity';
 import { SesionEntrenamiento } from '../../../domain/sesiones/sesion-entrenamiento.entity';
+import { CalentamientoEnSesionOrmEntity } from './calentamiento-en-sesion.orm-entity';
 import { EjercicioEnSesionOrmEntity } from './ejercicio-en-sesion.orm-entity';
 import { SerieRegistradaOrmEntity } from './serie-registrada.orm-entity';
 import { SesionEntrenamientoOrmEntity } from './sesion-entrenamiento.orm-entity';
@@ -32,6 +34,7 @@ import { SesionEntrenamientoOrmEntity } from './sesion-entrenamiento.orm-entity'
 export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEntrenamiento {
   private readonly repoSesion: Repository<SesionEntrenamientoOrmEntity>;
   private readonly repoEjercicioEnSesion: Repository<EjercicioEnSesionOrmEntity>;
+  private readonly repoCalentamientoEnSesion: Repository<CalentamientoEnSesionOrmEntity>;
   private readonly repoSerie: Repository<SerieRegistradaOrmEntity>;
 
   constructor(
@@ -49,6 +52,9 @@ export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEnt
     this.repoEjercicioEnSesion = manager
       ? manager.getRepository(EjercicioEnSesionOrmEntity)
       : repoEjercicioOpcional;
+    this.repoCalentamientoEnSesion = manager
+      ? manager.getRepository(CalentamientoEnSesionOrmEntity)
+      : repoSesionOpcional.manager.getRepository(CalentamientoEnSesionOrmEntity);
     this.repoSerie = manager ? manager.getRepository(SerieRegistradaOrmEntity) : repoSerieOpcional;
   }
 
@@ -136,6 +142,32 @@ export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEnt
     }
     if (entidadesSeries.length > 0) {
       await this.repoSerie.save(entidadesSeries);
+    }
+
+    if (sesion.calentamiento.length > 0) {
+      const entidadesCalentamiento = sesion.calentamiento.map((cal) => {
+        const ficha = cal.fichaEjercicio;
+        const presc = cal.prescripcion;
+        return this.repoCalentamientoEnSesion.create({
+          id: cal.id,
+          sesionId: sesion.id,
+          ocurrenciaPlanId: cal.ocurrenciaPlanId,
+          ejercicioId: cal.ejercicioId,
+          orden: cal.orden,
+          fichaNombre: ficha.nombre,
+          fichaGrupoMuscular: ficha.grupoMuscular,
+          fichaModalidad: ficha.modalidad,
+          fichaAdmiteCarga: ficha.admiteCarga,
+          fichaConvencionCarga: ficha.convencionCarga,
+          fichaIndicaciones: ficha.indicaciones,
+          fichaVideoId: ficha.video ? ficha.video.videoId : null,
+          cantidadSeries: presc.cantidadSeries,
+          repeticionesPrescritas: presc.repeticionesPrescritas,
+          segundosPrescritos: presc.segundosPrescritos,
+          notaCalentamiento: cal.nota,
+        });
+      });
+      await this.repoCalentamientoEnSesion.save(entidadesCalentamiento);
     }
   }
 
@@ -253,6 +285,54 @@ export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEnt
       where: { sesionId: In(idsSesiones) },
       order: { orden: 'ASC' },
     });
+    const filasCalentamiento = await this.repoCalentamientoEnSesion.find({
+      where: { sesionId: In(idsSesiones) },
+      order: { orden: 'ASC' },
+    });
+
+    const calentamientoPorSesionId = new Map<string, CalentamientoEnSesion[]>();
+    for (const filaCal of filasCalentamiento) {
+      const admiteCarga = Boolean(filaCal.fichaAdmiteCarga);
+      const modalidad = filaCal.fichaModalidad as ModalidadEjercicio;
+      const convencion = filaCal.fichaConvencionCarga
+        ? (filaCal.fichaConvencionCarga as ConvencionCarga)
+        : null;
+
+      const ficha = FichaEjercicio.reconstruir({
+        nombre: filaCal.fichaNombre,
+        grupoMuscular: filaCal.fichaGrupoMuscular,
+        modalidad,
+        admiteCarga,
+        convencionCarga: convencion,
+        indicaciones: filaCal.fichaIndicaciones,
+        video: ReferenciaVideo.desdeIdPersistido(filaCal.fichaVideoId),
+      });
+
+      const prescripcion = Prescripcion.crear({
+        modalidad,
+        admiteCarga,
+        convencionCarga: convencion,
+        cantidadSeries: filaCal.cantidadSeries,
+        repeticionesPrescritas: filaCal.repeticionesPrescritas,
+        segundosPrescritos: filaCal.segundosPrescritos,
+        descansoSegundos: 0,
+        cargaKg: null,
+      });
+
+      const calDominio = CalentamientoEnSesion.reconstruir({
+        id: filaCal.id,
+        ocurrenciaPlanId: filaCal.ocurrenciaPlanId,
+        ejercicioId: filaCal.ejercicioId,
+        orden: filaCal.orden,
+        fichaEjercicio: ficha,
+        prescripcion,
+        nota: filaCal.notaCalentamiento ?? null,
+      });
+
+      const listaCal = calentamientoPorSesionId.get(filaCal.sesionId) ?? [];
+      listaCal.push(calDominio);
+      calentamientoPorSesionId.set(filaCal.sesionId, listaCal);
+    }
 
     const idsEjerciciosEnSesion = filasEjercicios.map((e) => e.id);
     const filasSeries =
@@ -376,6 +456,7 @@ export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEnt
         estado: filaSesion.estado as EstadoSesion,
         revision: filaSesion.revision,
         ejercicios: ejerciciosSesion,
+        calentamiento: calentamientoPorSesionId.get(filaSesion.id) ?? [],
         motivoCancelacion: filaSesion.motivoCancelacion
           ? Motivo.crear(filaSesion.motivoCancelacion)
           : null,

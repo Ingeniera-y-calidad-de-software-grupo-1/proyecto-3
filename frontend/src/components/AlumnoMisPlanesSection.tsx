@@ -586,6 +586,74 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                         </div>
                       </div>
 
+                      {/* Sección opcional de Calentamiento antes de los ejercicios principales */}
+                      {(dia.calentamiento?.length ?? 0) > 0 && (
+                        <div
+                          className="plan-warmup-box"
+                          style={{ marginTop: '0.75rem', marginBottom: '0.25rem' }}
+                          data-testid={`alumno-calentamiento-dia-${dia.orden}`}
+                        >
+                          <div className="plan-warmup-header" style={{ marginBottom: '0.45rem' }}>
+                            <strong style={{ color: '#92400e', fontSize: '0.92rem' }}>
+                              Calentamiento ({dia.calentamiento!.length})
+                            </strong>
+                            <span style={{ fontSize: '0.78rem', color: '#b45309' }}>
+                              Fijo para todas las semanas • Referencia previa a los bloques
+                            </span>
+                          </div>
+                          <ul className="profesor-list" style={{ gap: '0.45rem' }}>
+                            {dia.calentamiento!.map((cal) => (
+                              <li
+                                key={cal.id}
+                                className="profesor-item"
+                                style={{
+                                  padding: '0.55rem 0.75rem',
+                                  background: '#ffffff',
+                                  borderColor: '#fde68a',
+                                }}
+                                data-testid={`alumno-calentamiento-item-${dia.orden}-${cal.orden}`}
+                              >
+                                <div className="profesor-info">
+                                  <div className="profesor-title-row">
+                                    <span className="profesor-name" style={{ fontSize: '0.9rem' }}>
+                                      {cal.orden}. {cal.nombreEjercicio}
+                                    </span>
+                                    <span className="status-pill pill-info">
+                                      {cal.grupoMuscular}
+                                    </span>
+                                  </div>
+                                  <span className="profesor-email" style={{ color: '#334155' }}>
+                                    {cal.cantidadSeries} serie(s) ×{' '}
+                                    {cal.modalidad === 'REPETICIONES'
+                                      ? `${cal.repeticionesPrescritas} reps`
+                                      : `${cal.segundosPrescritos} seg`}
+                                    {cal.notaCalentamiento ? ` • ${cal.notaCalentamiento}` : ''}
+                                  </span>
+                                  {cal.indicaciones && (
+                                    <span
+                                      className="card-helper"
+                                      style={{ fontSize: '0.78rem', marginTop: '0.15rem' }}
+                                    >
+                                      Indicaciones: {cal.indicaciones}
+                                    </span>
+                                  )}
+                                </div>
+                                {cal.videoUrlExterna && (
+                                  <a
+                                    href={cal.videoUrlExterna}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn btn-outline btn-sm"
+                                  >
+                                    Ver video ↗
+                                  </a>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
                       {esCircuito ? (
                         <div
                           className="form-stack"
@@ -741,6 +809,70 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                 </div>
               </div>
 
+              {/* Calentamiento en la vista ampliada del día */}
+              {(diaAmpliadoActual.calentamiento?.length ?? 0) > 0 && (
+                <div
+                  className="plan-warmup-box"
+                  data-testid={`alumno-calentamiento-ampliado-${diaAmpliadoActual.orden}`}
+                >
+                  <div className="plan-warmup-header">
+                    <strong style={{ color: '#92400e', fontSize: '0.98rem' }}>
+                      Calentamiento ({diaAmpliadoActual.calentamiento!.length} ejercicio(s))
+                    </strong>
+                    <span style={{ fontSize: '0.8rem', color: '#b45309' }}>
+                      Prescripción fija previa a los bloques principales
+                    </span>
+                  </div>
+                  <div className="form-stack" style={{ gap: '0.55rem' }}>
+                    {diaAmpliadoActual.calentamiento!.map((cal) => (
+                      <div
+                        key={cal.id}
+                        className="profesor-item"
+                        style={{
+                          background: '#ffffff',
+                          borderColor: '#fde68a',
+                          padding: '0.65rem 0.85rem',
+                        }}
+                      >
+                        <div className="profesor-info">
+                          <div className="profesor-title-row">
+                            <span className="profesor-name">
+                              {cal.orden}. {cal.nombreEjercicio}
+                            </span>
+                            <span className="status-pill pill-info">{cal.grupoMuscular}</span>
+                          </div>
+                          <p
+                            className="card-helper"
+                            style={{ margin: '0.2rem 0 0 0', color: '#1e293b', fontWeight: 600 }}
+                          >
+                            {cal.cantidadSeries} serie(s) ×{' '}
+                            {cal.modalidad === 'REPETICIONES'
+                              ? `${cal.repeticionesPrescritas} repeticiones`
+                              : `${cal.segundosPrescritos} segundos`}
+                            {cal.notaCalentamiento ? ` • ${cal.notaCalentamiento}` : ''}
+                          </p>
+                          {cal.indicaciones && (
+                            <p className="card-helper" style={{ margin: '0.2rem 0 0 0' }}>
+                              <strong>Indicaciones:</strong> {cal.indicaciones}
+                            </p>
+                          )}
+                        </div>
+                        {cal.videoUrlExterna && (
+                          <a
+                            href={cal.videoUrlExterna}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-outline btn-sm"
+                          >
+                            Abrir video en YouTube ↗
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {esCircuito ? (
                 <div className="form-stack" style={{ gap: '1rem' }}>
                   {(['E1', 'E2', 'E3'] as BloqueEstructura[])
@@ -860,7 +992,10 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                                   {detalleAbierto && (
                                     <div
                                       className="card form-stack"
-                                      style={{ background: 'var(--surface-elevated)', border: '1px solid rgba(255, 255, 255, 0.12)' }}
+                                      style={{
+                                        background: 'var(--surface-elevated)',
+                                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                                      }}
                                       data-testid={`alumno-detalle-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
                                     >
                                       <div className="account-summary">

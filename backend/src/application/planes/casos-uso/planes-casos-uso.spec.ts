@@ -295,10 +295,52 @@ class RepositorioPlanEnMemoria implements RepositorioPlan {
           });
         }
       }
+      const calentamiento = [];
+      for (const cal of d.calentamiento) {
+        if (p.estado === EstadoPlan.PUBLICADO && cal.fichaPublicada && cal.prescripcionPublicada) {
+          calentamiento.push({
+            id: cal.id,
+            ejercicioId: cal.ejercicioId,
+            orden: cal.orden,
+            nombreEjercicio: cal.fichaPublicada.nombre,
+            grupoMuscular: cal.fichaPublicada.grupoMuscular,
+            modalidad: cal.fichaPublicada.modalidad,
+            indicaciones: cal.fichaPublicada.indicaciones,
+            videoId: cal.fichaPublicada.video?.videoId ?? null,
+            videoUrlEmbed: cal.fichaPublicada.video?.urlEmbed ?? null,
+            videoUrlExterna: cal.fichaPublicada.video?.urlCanonicaWatch ?? null,
+            ejercicioActivoEnCatalogo: true,
+            cantidadSeries: cal.prescripcionPublicada.cantidadSeries,
+            repeticionesPrescritas: cal.prescripcionPublicada.repeticionesPrescritas,
+            segundosPrescritos: cal.prescripcionPublicada.segundosPrescritos,
+            notaCalentamiento: cal.notaCalentamiento,
+          });
+        } else {
+          const ej = await this.repoEjercicio.buscarPorId(cal.ejercicioId);
+          calentamiento.push({
+            id: cal.id,
+            ejercicioId: cal.ejercicioId,
+            orden: cal.orden,
+            nombreEjercicio: ej?.nombre ?? 'Ejercicio',
+            grupoMuscular: ej?.grupoMuscular ?? 'Grupo',
+            modalidad: cal.datosBorrador?.modalidadReferencia ?? ModalidadEjercicio.REPETICIONES,
+            indicaciones: ej?.indicaciones ?? null,
+            videoId: ej?.video?.videoId ?? null,
+            videoUrlEmbed: ej?.video?.urlEmbed ?? null,
+            videoUrlExterna: ej?.video?.urlCanonicaWatch ?? null,
+            ejercicioActivoEnCatalogo: ej?.activo ?? false,
+            cantidadSeries: cal.datosBorrador?.cantidadSeries ?? null,
+            repeticionesPrescritas: cal.datosBorrador?.repeticionesPrescritas ?? null,
+            segundosPrescritos: cal.datosBorrador?.segundosPrescritos ?? null,
+            notaCalentamiento: cal.notaCalentamiento,
+          });
+        }
+      }
       dias.push({
         id: d.id,
         orden: d.orden,
         etiqueta: d.etiqueta,
+        calentamiento,
         ocurrencias,
       });
     }

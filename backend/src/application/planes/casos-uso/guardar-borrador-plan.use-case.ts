@@ -144,9 +144,53 @@ export class GuardarBorradorPlanUseCase {
             });
           }
 
+          const calentamientoDto = diaDto.calentamiento ?? [];
+          const calentamientoDominio: NonNullable<EntradaDiaBorrador['calentamiento']> = [];
+
+          for (let k = 0; k < calentamientoDto.length; k += 1) {
+            const calDto = calentamientoDto[k];
+            const ejercicioId = (calDto.ejercicioId ?? '').trim();
+            if (!ejercicioId) {
+              throw new ErrorDominioPlan(
+                'DATOS_PLAN_INVALIDOS',
+                `Todo ejercicio de calentamiento del Día ${i + 1} debe indicar un ejercicio del catálogo.`,
+              );
+            }
+
+            let ejercicio = ejerciciosCache.get(ejercicioId);
+            if (!ejercicio) {
+              const encontrado = await ctx.repositorioEjercicio.buscarPorId(ejercicioId);
+              if (!encontrado) {
+                throw new ErrorDominioPlan(
+                  'DATOS_PLAN_INVALIDOS',
+                  `El ejercicio de calentamiento indicado en el Día ${i + 1} no existe en el catálogo.`,
+                );
+              }
+              ejercicio = encontrado;
+              ejerciciosCache.set(ejercicioId, ejercicio);
+            }
+
+            const calId =
+              calDto.id && calDto.id.trim().length > 0
+                ? calDto.id.trim()
+                : this.generadorIdentidad.generarUuid();
+
+            calentamientoDominio.push({
+              id: calId,
+              ejercicio,
+              notaCalentamiento: calDto.notaCalentamiento ?? null,
+              datosPrescripcion: {
+                cantidadSeries: calDto.cantidadSeries ?? null,
+                repeticionesPrescritas: calDto.repeticionesPrescritas ?? null,
+                segundosPrescritos: calDto.segundosPrescritos ?? null,
+              },
+            });
+          }
+
           diasDominio.push({
             id: diaId,
             ocurrencias: ocurrenciasDominio,
+            calentamiento: calentamientoDominio,
           });
         }
       }

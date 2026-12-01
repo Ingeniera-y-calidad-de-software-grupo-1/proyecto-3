@@ -11,6 +11,7 @@ import { ModalidadPlan } from '../../../domain/planes/modalidad-plan.enum';
 import { OcurrenciaPlan } from '../../../domain/planes/ocurrencia-plan.entity';
 import { PlanEntrenamiento } from '../../../domain/planes/plan-entrenamiento.entity';
 import { VistaDetallePlan } from '../../../domain/planes/repositorio-plan.interface';
+import { SeccionDiaPlan } from '../../../domain/planes/seccion-dia-plan.enum';
 import { GeneradorIdentidad } from '../../identidad/contratos/generador-identidad.interface';
 import { RelojSistema } from '../../identidad/contratos/reloj-sistema.interface';
 import { UnidadDeTrabajo } from '../../identidad/contratos/unidad-de-trabajo.interface';
@@ -26,9 +27,19 @@ export interface EntradaOcurrenciaCrearBorradorDto {
   cargaKg?: number | null;
 }
 
+export interface EntradaCalentamientoCrearBorradorDto {
+  id?: string;
+  ejercicioId: string;
+  cantidadSeries?: number | null;
+  repeticionesPrescritas?: number | null;
+  segundosPrescritos?: number | null;
+  notaCalentamiento?: string | null;
+}
+
 export interface EntradaDiaCrearBorradorDto {
   id?: string;
   ocurrencias?: EntradaOcurrenciaCrearBorradorDto[];
+  calentamiento?: EntradaCalentamientoCrearBorradorDto[];
 }
 
 export interface ComandoCrearBorradorPlan {
@@ -174,13 +185,78 @@ export class CrearBorradorPlanUseCase {
               id: ocId,
               ejercicioId: ejercicio.id,
               orden: j + 1,
+              seccion: SeccionDiaPlan.PRINCIPAL,
               bloque,
               datosBorrador,
             }),
           );
         }
 
-        diasConstruidos.push(DiaPlan.crear(diaId, i + 1, ocurrenciasConstruidas));
+        const calentamientoDto = diaDto.calentamiento ?? [];
+        const calentamientoConstruido: OcurrenciaPlan[] = [];
+
+        for (let k = 0; k < calentamientoDto.length; k += 1) {
+          const calDto = calentamientoDto[k];
+          const ejercicioId = (calDto.ejercicioId ?? '').trim();
+          if (!ejercicioId) {
+            throw new ErrorDominioPlan(
+              'DATOS_PLAN_INVALIDOS',
+              `Todo ejercicio de calentamiento del Día ${i + 1} debe referenciar un ejercicio del catálogo.`,
+            );
+          }
+
+          let ejercicio = ejerciciosCache.get(ejercicioId);
+          if (!ejercicio) {
+            const encontrado = await ctx.repositorioEjercicio.buscarPorId(ejercicioId);
+            if (!encontrado) {
+              throw new ErrorDominioPlan(
+                'DATOS_PLAN_INVALIDOS',
+                `El ejercicio de calentamiento solicitado en el Día ${i + 1} no existe en el catálogo.`,
+              );
+            }
+            ejercicio = encontrado;
+            ejerciciosCache.set(ejercicioId, ejercicio);
+          }
+
+          if (!ejercicio.activo) {
+            throw new ErrorDominioPlan(
+              'EJERCICIO_INACTIVO_EN_PLAN',
+              `El ejercicio "${ejercicio.nombre}" se encuentra desactivado y no puede incorporarse al calentamiento de un plan.`,
+            );
+          }
+
+          const datosBorradorCal = DatosPrescripcionBorrador.crear({
+            modalidadReferencia: ejercicio.modalidad,
+            admiteCargaReferencia: ejercicio.admiteCarga,
+            convencionCargaReferencia: ejercicio.convencionCarga,
+            cantidadSeries: calDto.cantidadSeries ?? null,
+            repeticionesPrescritas: calDto.repeticionesPrescritas ?? null,
+            segundosPrescritos: calDto.segundosPrescritos ?? null,
+            descansoSegundos: null,
+            cargaKg: null,
+          });
+
+          const calId =
+            calDto.id && calDto.id.trim().length > 0
+              ? calDto.id.trim()
+              : this.generadorIdentidad.generarUuid();
+
+          calentamientoConstruido.push(
+            OcurrenciaPlan.crearEnBorrador({
+              id: calId,
+              ejercicioId: ejercicio.id,
+              orden: k + 1,
+              seccion: SeccionDiaPlan.CALENTAMIENTO,
+              bloque: null,
+              notaCalentamiento: calDto.notaCalentamiento ?? null,
+              datosBorrador: datosBorradorCal,
+            }),
+          );
+        }
+
+        diasConstruidos.push(
+          DiaPlan.crear(diaId, i + 1, ocurrenciasConstruidas, calentamientoConstruido),
+        );
       }
 
       const plan = PlanEntrenamiento.crearBorrador({

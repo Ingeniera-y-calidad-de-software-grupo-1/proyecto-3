@@ -101,10 +101,56 @@ function crearConfiguracionesEstructurasIniciales(
   });
 }
 
+interface CalentamientoEditableForm {
+  id: string;
+  ejercicioId: string;
+  nombreEjercicio: string;
+  grupoMuscular: string;
+  modalidad: ModalidadEjercicio;
+  indicaciones: string | null;
+  videoId: string | null;
+  videoUrlEmbed: string | null;
+  videoUrlExterna: string | null;
+  ejercicioActivoEnCatalogo: boolean;
+  cantidadSeriesTexto: string;
+  repeticionesTexto: string;
+  segundosTexto: string;
+  notaCalentamientoTexto: string;
+}
+
 interface DiaEditableForm {
   id: string;
+  calentamiento: CalentamientoEditableForm[];
   ocurrencias: OcurrenciaEditableForm[];
 }
+
+interface ConfirmacionQuitarEjercicio {
+  diaId: string;
+  indiceDia: number;
+  itemId: string;
+  nombreEjercicio: string;
+  seccion: 'PRINCIPAL' | 'CALENTAMIENTO';
+}
+
+const IconoPapelera: React.FC = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <polyline points="3 6 5 6 21 6" />
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+    <path d="M10 11v6" />
+    <path d="M14 11v6" />
+    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+  </svg>
+);
 
 interface ModalInfoEjercicioData {
   nombre: string;
@@ -255,6 +301,14 @@ function serializarBorradorParaComparar(
     })),
     d: dias.map((d) => ({
       id: d.id,
+      cal: d.calentamiento.map((c) => ({
+        id: c.id,
+        ejId: c.ejercicioId,
+        series: c.cantidadSeriesTexto.trim(),
+        reps: c.repeticionesTexto.trim(),
+        segs: c.segundosTexto.trim(),
+        nota: c.notaCalentamientoTexto.trim(),
+      })),
       ocs: d.ocurrencias.map((oc) => ({
         id: oc.id,
         ejId: oc.ejercicioId,
@@ -297,6 +351,15 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
   >(() => crearConfiguracionesEstructurasIniciales(4));
   const [bloqueDestinoOcurrencia, setBloqueDestinoOcurrencia] = useState<BloqueEstructura>('E1');
   const [semanaVisualizadaBorrador, setSemanaVisualizadaBorrador] = useState<number>(1);
+  const [destinoModalCatalogo, setDestinoModalCatalogo] = useState<
+    'CALENTAMIENTO' | BloqueEstructura
+  >('E1');
+  const [confirmacionModalCatalogo, setConfirmacionModalCatalogo] = useState<string | null>(null);
+  const [incorporadosEnModal, setIncorporadosEnModal] = useState<Record<string, number>>({});
+  const ultimaIncorporacionRef = useRef<{ ejercicioId: string; ts: number } | null>(null);
+  const [confirmacionQuitar, setConfirmacionQuitar] = useState<ConfirmacionQuitarEjercicio | null>(
+    null,
+  );
 
   const [nombreBorrador, setNombreBorrador] = useState('');
   const [objetivoBorrador, setObjetivoBorrador] = useState('');
@@ -345,6 +408,31 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
 
     const diasInit: DiaEditableForm[] = detalle.dias.map((d) => ({
       id: d.id,
+      calentamiento: (d.calentamiento ?? []).map((cal) => ({
+        id: cal.id,
+        ejercicioId: cal.ejercicioId,
+        nombreEjercicio: cal.nombreEjercicio,
+        grupoMuscular: cal.grupoMuscular,
+        modalidad: cal.modalidad,
+        indicaciones: cal.indicaciones,
+        videoId: cal.videoId,
+        videoUrlEmbed: cal.videoUrlEmbed,
+        videoUrlExterna: cal.videoUrlExterna,
+        ejercicioActivoEnCatalogo: cal.ejercicioActivoEnCatalogo,
+        cantidadSeriesTexto:
+          cal.cantidadSeries !== null && cal.cantidadSeries !== undefined
+            ? String(cal.cantidadSeries)
+            : '',
+        repeticionesTexto:
+          cal.repeticionesPrescritas !== null && cal.repeticionesPrescritas !== undefined
+            ? String(cal.repeticionesPrescritas)
+            : '',
+        segundosTexto:
+          cal.segundosPrescritos !== null && cal.segundosPrescritos !== undefined
+            ? String(cal.segundosPrescritos)
+            : '',
+        notaCalentamientoTexto: cal.notaCalentamiento ?? '',
+      })),
       ocurrencias: d.ocurrencias.map((oc) => ({
         id: oc.id,
         ejercicioId: oc.ejercicioId,
@@ -551,7 +639,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
       return;
     }
     const nuevoId = generarIdTemporal('dia');
-    setDiasBorrador((prev) => [...prev, { id: nuevoId, ocurrencias: [] }]);
+    setDiasBorrador((prev) => [...prev, { id: nuevoId, calentamiento: [], ocurrencias: [] }]);
     setDiaSeleccionadoId(nuevoId);
   };
 
@@ -584,7 +672,11 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
     });
   };
 
-  const agregarOcurrenciaADia = (diaId: string, ejercicioPersonalizado?: EjercicioCatalogoDto) => {
+  const agregarOcurrenciaADia = (
+    diaId: string,
+    ejercicioPersonalizado?: EjercicioCatalogoDto,
+    bloqueExplicito?: BloqueEstructura,
+  ) => {
     let ejercicio = ejercicioPersonalizado;
     if (!ejercicio) {
       const idSeleccionado = ejercicioSeleccionadoPorDia[diaId] || (catalogoActivo[0]?.id ?? '');
@@ -612,7 +704,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
       videoUrlEmbed: ejercicio.videoUrlEmbed,
       videoUrlExterna: ejercicio.videoUrlExterna,
       ejercicioActivoEnCatalogo: ejercicio.activo,
-      bloque: bloqueDestinoOcurrencia || 'E1',
+      bloque: bloqueExplicito || bloqueDestinoOcurrencia || 'E1',
       cantidadSeriesTexto: '',
       repeticionesTexto: '',
       segundosTexto: '',
@@ -624,6 +716,132 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
       prev.map((d) => (d.id === diaId ? { ...d, ocurrencias: [...d.ocurrencias, nuevaOc] } : d)),
     );
     setErroresValidacionPublicar([]);
+  };
+
+  const agregarCalentamientoADia = (diaId: string, ejercicio: EjercicioCatalogoDto) => {
+    const nuevoCal: CalentamientoEditableForm = {
+      id: generarIdTemporal('cal'),
+      ejercicioId: ejercicio.id,
+      nombreEjercicio: ejercicio.nombre,
+      grupoMuscular: ejercicio.grupoMuscular,
+      modalidad: ejercicio.modalidad,
+      indicaciones: ejercicio.indicaciones,
+      videoId: ejercicio.videoId,
+      videoUrlEmbed: ejercicio.videoUrlEmbed,
+      videoUrlExterna: ejercicio.videoUrlExterna,
+      ejercicioActivoEnCatalogo: ejercicio.activo,
+      cantidadSeriesTexto: '2',
+      repeticionesTexto: ejercicio.modalidad === 'REPETICIONES' ? '10' : '',
+      segundosTexto: ejercicio.modalidad === 'TIEMPO' ? '30' : '',
+      notaCalentamientoTexto: '',
+    };
+
+    setDiasBorrador((prev) =>
+      prev.map((d) =>
+        d.id === diaId ? { ...d, calentamiento: [...d.calentamiento, nuevoCal] } : d,
+      ),
+    );
+    setErroresValidacionPublicar([]);
+  };
+
+  const moverCalentamientoEnDia = (diaId: string, indiceCal: number, direccion: -1 | 1) => {
+    setDiasBorrador((prev) =>
+      prev.map((d) => {
+        if (d.id !== diaId) return d;
+        const destino = indiceCal + direccion;
+        if (destino < 0 || destino >= d.calentamiento.length) return d;
+        const copia = [...d.calentamiento];
+        const [item] = copia.splice(indiceCal, 1);
+        copia.splice(destino, 0, item);
+        return { ...d, calentamiento: copia };
+      }),
+    );
+  };
+
+  const quitarCalentamientoDeDia = (diaId: string, calId: string) => {
+    setDiasBorrador((prev) =>
+      prev.map((d) =>
+        d.id === diaId ? { ...d, calentamiento: d.calentamiento.filter((c) => c.id !== calId) } : d,
+      ),
+    );
+    setErroresValidacionPublicar([]);
+  };
+
+  const actualizarCampoCalentamiento = (
+    diaId: string,
+    calId: string,
+    campo: 'cantidadSeriesTexto' | 'repeticionesTexto' | 'segundosTexto' | 'notaCalentamientoTexto',
+    valor: string,
+  ) => {
+    setDiasBorrador((prev) =>
+      prev.map((d) =>
+        d.id === diaId
+          ? {
+              ...d,
+              calentamiento: d.calentamiento.map((c) =>
+                c.id === calId ? { ...c, [campo]: valor } : c,
+              ),
+            }
+          : d,
+      ),
+    );
+    setErroresValidacionPublicar([]);
+  };
+
+  const abrirModalCatalogo = (
+    diaId: string,
+    destinoInicial: 'CALENTAMIENTO' | BloqueEstructura,
+  ) => {
+    setDestinoModalCatalogo(destinoInicial);
+    setConfirmacionModalCatalogo(null);
+    setIncorporadosEnModal({});
+    ultimaIncorporacionRef.current = null;
+    setModalCatalogoDiaId(diaId);
+  };
+
+  const incorporarDesdeModal = (ejercicio: EjercicioCatalogoDto) => {
+    if (!modalCatalogoDiaId) return;
+
+    const ahora = Date.now();
+    if (
+      ultimaIncorporacionRef.current &&
+      ultimaIncorporacionRef.current.ejercicioId === ejercicio.id &&
+      ahora - ultimaIncorporacionRef.current.ts < 350
+    ) {
+      return;
+    }
+    ultimaIncorporacionRef.current = { ejercicioId: ejercicio.id, ts: ahora };
+
+    const numDia = diasBorrador.findIndex((d) => d.id === modalCatalogoDiaId) + 1;
+    let etiquetaDestino = 'Ejercicios principales';
+    if (destinoModalCatalogo === 'CALENTAMIENTO') {
+      agregarCalentamientoADia(modalCatalogoDiaId, ejercicio);
+      etiquetaDestino = 'Calentamiento';
+    } else {
+      agregarOcurrenciaADia(modalCatalogoDiaId, ejercicio, destinoModalCatalogo);
+      etiquetaDestino =
+        modalidadBorrador === 'CIRCUITO_SEMANAL'
+          ? `Bloque ${destinoModalCatalogo}`
+          : 'Ejercicios principales';
+    }
+
+    setIncorporadosEnModal((prev) => ({
+      ...prev,
+      [ejercicio.id]: (prev[ejercicio.id] ?? 0) + 1,
+    }));
+    setConfirmacionModalCatalogo(
+      `Ejercicio incorporado: ${ejercicio.nombre} → Día ${numDia} (${etiquetaDestino}).`,
+    );
+  };
+
+  const confirmarQuitarEjercicioSeleccionado = () => {
+    if (!confirmacionQuitar) return;
+    if (confirmacionQuitar.seccion === 'CALENTAMIENTO') {
+      quitarCalentamientoDeDia(confirmacionQuitar.diaId, confirmacionQuitar.itemId);
+    } else {
+      quitarOcurrenciaDeDia(confirmacionQuitar.diaId, confirmacionQuitar.itemId);
+    }
+    setConfirmacionQuitar(null);
   };
 
   const cambiarBloqueOcurrencia = (
@@ -831,6 +1049,27 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
     const semanasNum = parsearEnteroOpcional(semanasBorradorTexto, 'La duración en semanas');
     const diasPayload = diasBorrador.map((d, idxDia) => ({
       id: d.id,
+      calentamiento: d.calentamiento.map((cal, idxCal) => {
+        const etiquetaCal = `Día ${idxDia + 1}, calentamiento #${idxCal + 1} (${cal.nombreEjercicio})`;
+        return {
+          id: cal.id,
+          ejercicioId: cal.ejercicioId,
+          cantidadSeries: parsearEnteroOpcional(
+            cal.cantidadSeriesTexto,
+            `Las series en ${etiquetaCal}`,
+          ),
+          repeticionesPrescritas:
+            cal.modalidad === 'REPETICIONES'
+              ? parsearEnteroOpcional(cal.repeticionesTexto, `Las repeticiones en ${etiquetaCal}`)
+              : null,
+          segundosPrescritos:
+            cal.modalidad === 'TIEMPO'
+              ? parsearEnteroOpcional(cal.segundosTexto, `Los segundos en ${etiquetaCal}`)
+              : null,
+          notaCalentamiento:
+            cal.notaCalentamientoTexto.trim().length > 0 ? cal.notaCalentamientoTexto.trim() : null,
+        };
+      }),
       ocurrencias: d.ocurrencias.map((oc, idxOc) => {
         const etiquetaOc = `Día ${idxDia + 1}, ejercicio #${idxOc + 1} (${oc.nombreEjercicio})`;
         return {
@@ -984,6 +1223,37 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
     if (diasBorrador.length < 1 || diasBorrador.length > 5) {
       errores.push('El plan debe contener entre 1 y 5 días de entrenamiento.');
     }
+
+    // Validar ejercicios opcionales de calentamiento en cada día
+    diasBorrador.forEach((dia, idxDia) => {
+      const etiquetaDia = `Día ${idxDia + 1}`;
+      dia.calentamiento.forEach((cal, idxCal) => {
+        const etiquetaCal = `${etiquetaDia}, calentamiento #${idxCal + 1} (${cal.nombreEjercicio})`;
+        if (!cal.ejercicioActivoEnCatalogo) {
+          errores.push(
+            `${etiquetaCal}: el ejercicio fue desactivado en el catálogo. Reemplazalo o quitalo antes de publicar.`,
+          );
+        }
+        const seriesStr = cal.cantidadSeriesTexto.trim();
+        if (!/^\d+$/.test(seriesStr) || Number(seriesStr) < 1) {
+          errores.push(`${etiquetaCal}: las series deben ser un número entero positivo.`);
+        }
+        if (cal.modalidad === 'REPETICIONES') {
+          const repsStr = cal.repeticionesTexto.trim();
+          if (!/^\d+$/.test(repsStr) || Number(repsStr) < 1) {
+            errores.push(`${etiquetaCal}: las repeticiones deben ser un número entero positivo.`);
+          }
+        } else {
+          const segsStr = cal.segundosTexto.trim();
+          if (!/^\d+$/.test(segsStr) || Number(segsStr) < 1) {
+            errores.push(`${etiquetaCal}: los segundos deben ser un número entero positivo.`);
+          }
+        }
+        if (cal.notaCalentamientoTexto.trim().length > 500) {
+          errores.push(`${etiquetaCal}: la indicación opcional no puede superar 500 caracteres.`);
+        }
+      });
+    });
 
     if (modalidadBorrador === 'CIRCUITO_SEMANAL') {
       const bloquesUsadosEnDias = new Set<BloqueEstructura>();
@@ -1985,6 +2255,44 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                       </div>
 
                       <div className="plan-day-card-body">
+                        {dia.calentamiento.length > 0 && (
+                          <div
+                            style={{
+                              background: '#fffbeb',
+                              border: '1px solid #fde68a',
+                              borderRadius: '0.45rem',
+                              padding: '0.5rem 0.65rem',
+                              marginBottom: '0.6rem',
+                            }}
+                            data-testid={`resumen-calentamiento-dia-${idxDia + 1}`}
+                          >
+                            <div
+                              style={{
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                color: '#92400e',
+                                marginBottom: '0.25rem',
+                              }}
+                            >
+                              Calentamiento ({dia.calentamiento.length})
+                            </div>
+                            <ul className="plan-day-ex-list" style={{ margin: 0 }}>
+                              {dia.calentamiento.map((cal, idxCal) => (
+                                <li key={cal.id} className="plan-day-ex-item">
+                                  <span className="plan-day-ex-name">
+                                    C{idxCal + 1}. {cal.nombreEjercicio}
+                                  </span>
+                                  <span className="plan-day-ex-prescription">
+                                    {cal.cantidadSeriesTexto || '?'} ×{' '}
+                                    {cal.modalidad === 'REPETICIONES'
+                                      ? `${cal.repeticionesTexto || '?'} reps`
+                                      : `${cal.segundosTexto || '?'} seg`}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                         {dia.ocurrencias.length === 0 ? (
                           <p
                             className="card-helper"
@@ -2107,7 +2415,9 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    onClick={() => setModalCatalogoDiaId(diaActivo.id)}
+                    onClick={() =>
+                      abrirModalCatalogo(diaActivo.id, bloqueDestinoOcurrencia || 'E1')
+                    }
                     data-testid={`btn-buscar-catalogo-dia-${indiceDiaActivo + 1}`}
                   >
                     🔍 Buscar en catálogo
@@ -2143,6 +2453,225 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                     Quitar Día {indiceDiaActivo + 1}
                   </button>
                 </div>
+              </div>
+
+              {/* Sección opcional de Calentamiento del día (antes de las estructuras principales) */}
+              <div
+                className="plan-warmup-box"
+                data-testid={`seccion-calentamiento-dia-${indiceDiaActivo + 1}`}
+              >
+                <div className="plan-warmup-header">
+                  <div>
+                    <strong style={{ color: '#92400e', fontSize: '0.95rem' }}>
+                      Calentamiento (opcional) • {diaActivo.calentamiento.length} ejercicio(s)
+                    </strong>
+                    <p
+                      className="card-helper"
+                      style={{ margin: '0.15rem 0 0 0', color: '#92400e', fontSize: '0.8rem' }}
+                    >
+                      Prescripción fija para todas las semanas. No pertenece a E1/E2/E3 ni requiere
+                      carga ni RIR.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => abrirModalCatalogo(diaActivo.id, 'CALENTAMIENTO')}
+                    data-testid={`btn-agregar-calentamiento-dia-${indiceDiaActivo + 1}`}
+                  >
+                    + Agregar al calentamiento
+                  </button>
+                </div>
+
+                {diaActivo.calentamiento.length === 0 ? (
+                  <p className="card-helper" style={{ margin: 0, color: '#92400e' }}>
+                    Sin ejercicios de calentamiento en el Día {indiceDiaActivo + 1}. Podés agregar
+                    ejercicios opcionales desde el catálogo compartido.
+                  </p>
+                ) : (
+                  <div className="plan-table-wrapper">
+                    <table className="plan-spreadsheet-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '40px', textAlign: 'center' }}>#</th>
+                          <th style={{ minWidth: '210px' }}>Ejercicio</th>
+                          <th style={{ width: '95px', textAlign: 'center' }}>Series</th>
+                          <th style={{ width: '125px', textAlign: 'center' }}>Reps / Tiempo</th>
+                          <th style={{ minWidth: '180px' }}>Indicación opcional</th>
+                          <th style={{ width: '240px', textAlign: 'center' }}>Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {diaActivo.calentamiento.map((cal, idxCal) => (
+                          <tr
+                            key={cal.id}
+                            data-testid={`borrador-calentamiento-${indiceDiaActivo + 1}-${idxCal + 1}`}
+                          >
+                            <td
+                              data-label="#"
+                              style={{ textAlign: 'center', fontWeight: 700, color: '#92400e' }}
+                            >
+                              {idxCal + 1}
+                            </td>
+                            <td data-label="Ejercicio">
+                              <div className="plan-cell-ex">
+                                <span className="plan-cell-ex-name">{cal.nombreEjercicio}</span>
+                                <div className="plan-cell-ex-badges">
+                                  <span className="plan-badge plan-badge-muscle">
+                                    {cal.grupoMuscular}
+                                  </span>
+                                  <span className="plan-badge plan-badge-modality">
+                                    {cal.modalidad === 'REPETICIONES' ? 'Repeticiones' : 'Tiempo'}
+                                  </span>
+                                  {!cal.ejercicioActivoEnCatalogo && (
+                                    <span className="plan-badge plan-badge-inactive">
+                                      Inactivo en catálogo
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td data-label="Series">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                className="plan-cell-input"
+                                placeholder="Ej. 2"
+                                value={cal.cantidadSeriesTexto}
+                                onChange={(e) =>
+                                  actualizarCampoCalentamiento(
+                                    diaActivo.id,
+                                    cal.id,
+                                    'cantidadSeriesTexto',
+                                    e.target.value,
+                                  )
+                                }
+                                data-testid={`input-calentamiento-series-${indiceDiaActivo + 1}-${idxCal + 1}`}
+                              />
+                            </td>
+                            <td data-label="Reps / Tiempo">
+                              {cal.modalidad === 'REPETICIONES' ? (
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  className="plan-cell-input"
+                                  placeholder="10 reps"
+                                  value={cal.repeticionesTexto}
+                                  onChange={(e) =>
+                                    actualizarCampoCalentamiento(
+                                      diaActivo.id,
+                                      cal.id,
+                                      'repeticionesTexto',
+                                      e.target.value,
+                                    )
+                                  }
+                                  data-testid={`input-calentamiento-reps-${indiceDiaActivo + 1}-${idxCal + 1}`}
+                                />
+                              ) : (
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  className="plan-cell-input"
+                                  placeholder="30 seg"
+                                  value={cal.segundosTexto}
+                                  onChange={(e) =>
+                                    actualizarCampoCalentamiento(
+                                      diaActivo.id,
+                                      cal.id,
+                                      'segundosTexto',
+                                      e.target.value,
+                                    )
+                                  }
+                                  data-testid={`input-calentamiento-segs-${indiceDiaActivo + 1}-${idxCal + 1}`}
+                                />
+                              )}
+                            </td>
+                            <td data-label="Indicación opcional">
+                              <input
+                                type="text"
+                                maxLength={500}
+                                className="plan-cell-input"
+                                placeholder="Ej. Movilidad suave y controlada"
+                                value={cal.notaCalentamientoTexto}
+                                onChange={(e) =>
+                                  actualizarCampoCalentamiento(
+                                    diaActivo.id,
+                                    cal.id,
+                                    'notaCalentamientoTexto',
+                                    e.target.value,
+                                  )
+                                }
+                                data-testid={`input-calentamiento-nota-${indiceDiaActivo + 1}-${idxCal + 1}`}
+                              />
+                            </td>
+                            <td data-label="Acciones">
+                              <div className="plan-cell-actions">
+                                <button
+                                  type="button"
+                                  className="plan-btn-mini plan-btn-mini-info"
+                                  onClick={() =>
+                                    setModalInfoEjercicio({
+                                      nombre: cal.nombreEjercicio,
+                                      grupoMuscular: cal.grupoMuscular,
+                                      modalidad: cal.modalidad,
+                                      indicaciones: cal.indicaciones,
+                                      videoUrlEmbed: cal.videoUrlEmbed,
+                                      videoUrlExterna: cal.videoUrlExterna,
+                                    })
+                                  }
+                                  title="Ver video y notas técnicas"
+                                >
+                                  {cal.videoUrlEmbed ? 'Video / Info' : 'Info'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="plan-btn-order"
+                                  onClick={() => moverCalentamientoEnDia(diaActivo.id, idxCal, -1)}
+                                  disabled={idxCal === 0}
+                                  aria-label={`Subir calentamiento ${cal.nombreEjercicio}`}
+                                  title="Subir ejercicio"
+                                  data-testid={`subir-calentamiento-${indiceDiaActivo + 1}-${idxCal + 1}`}
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  className="plan-btn-order"
+                                  onClick={() => moverCalentamientoEnDia(diaActivo.id, idxCal, 1)}
+                                  disabled={idxCal === diaActivo.calentamiento.length - 1}
+                                  aria-label={`Bajar calentamiento ${cal.nombreEjercicio}`}
+                                  title="Bajar ejercicio"
+                                  data-testid={`bajar-calentamiento-${indiceDiaActivo + 1}-${idxCal + 1}`}
+                                >
+                                  ↓
+                                </button>
+                                <span className="plan-actions-divider" aria-hidden="true" />
+                                <button
+                                  type="button"
+                                  className="plan-btn-remove"
+                                  onClick={() =>
+                                    setConfirmacionQuitar({
+                                      diaId: diaActivo.id,
+                                      indiceDia: indiceDiaActivo,
+                                      itemId: cal.id,
+                                      nombreEjercicio: cal.nombreEjercicio,
+                                      seccion: 'CALENTAMIENTO',
+                                    })
+                                  }
+                                  aria-label={`Quitar del día: ${cal.nombreEjercicio}`}
+                                  title="Quitar del día"
+                                  data-testid={`quitar-calentamiento-${indiceDiaActivo + 1}-${idxCal + 1}`}
+                                >
+                                  <IconoPapelera />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
 
               {/* Barra de selector de semana para previsualizar prescripción en la planilla */}
@@ -2537,32 +3066,44 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                               </button>
                               <button
                                 type="button"
-                                className="plan-btn-mini"
+                                className="plan-btn-order"
                                 onClick={() => moverOcurrenciaEnDia(diaActivo.id, idxOc, -1)}
                                 disabled={idxOc === 0}
+                                aria-label={`Subir ${oc.nombreEjercicio}`}
                                 data-testid={`subir-ocurrencia-${indiceDiaActivo + 1}-${idxOc + 1}`}
-                                title="Mover arriba"
+                                title="Subir ejercicio"
                               >
                                 ↑
                               </button>
                               <button
                                 type="button"
-                                className="plan-btn-mini"
+                                className="plan-btn-order"
                                 onClick={() => moverOcurrenciaEnDia(diaActivo.id, idxOc, 1)}
                                 disabled={idxOc === diaActivo.ocurrencias.length - 1}
+                                aria-label={`Bajar ${oc.nombreEjercicio}`}
                                 data-testid={`bajar-ocurrencia-${indiceDiaActivo + 1}-${idxOc + 1}`}
-                                title="Mover abajo"
+                                title="Bajar ejercicio"
                               >
                                 ↓
                               </button>
+                              <span className="plan-actions-divider" aria-hidden="true" />
                               <button
                                 type="button"
-                                className="plan-btn-mini plan-btn-mini-danger"
-                                onClick={() => quitarOcurrenciaDeDia(diaActivo.id, oc.id)}
+                                className="plan-btn-remove"
+                                onClick={() =>
+                                  setConfirmacionQuitar({
+                                    diaId: diaActivo.id,
+                                    indiceDia: indiceDiaActivo,
+                                    itemId: oc.id,
+                                    nombreEjercicio: oc.nombreEjercicio,
+                                    seccion: 'PRINCIPAL',
+                                  })
+                                }
+                                aria-label={`Quitar del día: ${oc.nombreEjercicio}`}
                                 data-testid={`quitar-ocurrencia-${indiceDiaActivo + 1}-${idxOc + 1}`}
-                                title="Quitar ejercicio"
+                                title="Quitar del día"
                               >
-                                ×
+                                <IconoPapelera />
                               </button>
                             </div>
                           </td>
@@ -2575,7 +3116,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
             </div>
           )}
 
-          {/* 4. MODAL COMPACTO DE BÚSQUEDA Y SELECCIÓN DE EJERCICIOS */}
+          {/* 4. MODAL COMPACTO DE BÚSQUEDA Y SELECCIÓN DE EJERCICIOS (PERMITE INCORPORAR VARIOS SIN REABRIR) */}
           {modalCatalogoDiaId && (
             <div
               className="plan-modal-backdrop"
@@ -2587,20 +3128,76 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
             >
               <div className="plan-modal-content" onClick={(e) => e.stopPropagation()}>
                 <div className="plan-modal-header">
-                  <h3 id="titulo-modal-catalogo">
-                    Agregar Ejercicio al Día{' '}
-                    {diasBorrador.findIndex((d) => d.id === modalCatalogoDiaId) + 1}
-                  </h3>
+                  <div>
+                    <h3 id="titulo-modal-catalogo" style={{ margin: 0 }}>
+                      Incorporar ejercicios — Día{' '}
+                      {diasBorrador.findIndex((d) => d.id === modalCatalogoDiaId) + 1}
+                    </h3>
+                    <p className="card-helper" style={{ margin: '0.2rem 0 0 0' }}>
+                      Podés buscar e incorporar varios ejercicios seguidos. Tocá &quot;Listo&quot;
+                      cuando termines.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    className="plan-btn-mini"
+                    className="plan-btn-order"
                     onClick={() => setModalCatalogoDiaId(null)}
+                    aria-label="Cerrar buscador"
+                    title="Cerrar buscador"
+                    data-testid="cerrar-modal-catalogo-x"
                   >
                     ✕
                   </button>
                 </div>
 
                 <div className="plan-modal-body">
+                  {/* Destino de incorporación dentro del modal */}
+                  <div className="plan-modal-dest-bar" data-testid="destino-modal-catalogo-bar">
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>
+                      Destino: Día {diasBorrador.findIndex((d) => d.id === modalCatalogoDiaId) + 1}{' '}
+                      →
+                    </span>
+                    <select
+                      aria-label="Destino de incorporación"
+                      value={destinoModalCatalogo}
+                      onChange={(e) => {
+                        const val = e.target.value as 'CALENTAMIENTO' | BloqueEstructura;
+                        setDestinoModalCatalogo(val);
+                        if (val !== 'CALENTAMIENTO') {
+                          setBloqueDestinoOcurrencia(val);
+                        }
+                      }}
+                      data-testid="select-destino-modal-catalogo"
+                      style={{
+                        fontSize: '0.85rem',
+                        fontWeight: 600,
+                        padding: '0.35rem 0.65rem',
+                        minWidth: '180px',
+                      }}
+                    >
+                      <option value="CALENTAMIENTO">Calentamiento</option>
+                      {modalidadBorrador === 'CIRCUITO_SEMANAL' ? (
+                        <>
+                          <option value="E1">Bloque E1</option>
+                          <option value="E2">Bloque E2</option>
+                          <option value="E3">Bloque E3</option>
+                        </>
+                      ) : (
+                        <option value="E1">Ejercicios principales</option>
+                      )}
+                    </select>
+                  </div>
+
+                  {confirmacionModalCatalogo && (
+                    <div
+                      className="plan-modal-toast"
+                      role="status"
+                      data-testid="modal-catalogo-confirmacion"
+                    >
+                      ✓ {confirmacionModalCatalogo}
+                    </div>
+                  )}
+
                   <div className="catalog-search-controls">
                     <input
                       type="text"
@@ -2639,42 +3236,54 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                     </div>
                   ) : (
                     <ul className="catalog-results-list">
-                      {ejerciciosFiltradosModal.map((ej) => (
-                        <li key={ej.id} className="catalog-result-item">
-                          <div>
-                            <strong>{ej.nombre}</strong>
-                            <div
-                              style={{
-                                display: 'flex',
-                                gap: '0.35rem',
-                                marginTop: '0.25rem',
-                                flexWrap: 'wrap',
-                              }}
-                            >
-                              <span className="plan-badge plan-badge-muscle">
-                                {ej.grupoMuscular}
-                              </span>
-                              <span className="plan-badge plan-badge-modality">
-                                {ej.modalidad === 'REPETICIONES' ? 'Repeticiones' : 'Tiempo'}
-                              </span>
-                              <span className="plan-badge plan-badge-load">
-                                {formatearConvencionCarga(ej.admiteCarga, ej.convencionCarga)}
-                              </span>
+                      {ejerciciosFiltradosModal.map((ej) => {
+                        const cantidadIncorporada = incorporadosEnModal[ej.id] ?? 0;
+                        return (
+                          <li key={ej.id} className="catalog-result-item">
+                            <div>
+                              <strong>{ej.nombre}</strong>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  gap: '0.35rem',
+                                  marginTop: '0.25rem',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <span className="plan-badge plan-badge-muscle">
+                                  {ej.grupoMuscular}
+                                </span>
+                                <span className="plan-badge plan-badge-modality">
+                                  {ej.modalidad === 'REPETICIONES' ? 'Repeticiones' : 'Tiempo'}
+                                </span>
+                                <span className="plan-badge plan-badge-load">
+                                  {formatearConvencionCarga(ej.admiteCarga, ej.convencionCarga)}
+                                </span>
+                                {cantidadIncorporada > 0 && (
+                                  <span
+                                    className="status-pill pill-active"
+                                    style={{ fontSize: '0.72rem' }}
+                                    data-testid={`badge-incorporado-${ej.id}`}
+                                  >
+                                    Incorporado ({cantidadIncorporada})
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                              agregarOcurrenciaADia(modalCatalogoDiaId, ej);
-                              setModalCatalogoDiaId(null);
-                            }}
-                            data-testid={`incorporar-ejercicio-${ej.id}`}
-                          >
-                            + Incorporar
-                          </button>
-                        </li>
-                      ))}
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${
+                                cantidadIncorporada > 0 ? 'btn-secondary' : 'btn-primary'
+                              }`}
+                              style={{ minHeight: '40px', whiteSpace: 'nowrap' }}
+                              onClick={() => incorporarDesdeModal(ej)}
+                              data-testid={`incorporar-ejercicio-${ej.id}`}
+                            >
+                              {cantidadIncorporada > 0 ? '+ Agregar otra vez' : '+ Incorporar'}
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -2682,10 +3291,76 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                 <div className="plan-modal-footer">
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="btn btn-primary btn-sm"
+                    style={{ minHeight: '40px', padding: '0 1.25rem' }}
                     onClick={() => setModalCatalogoDiaId(null)}
+                    data-testid="cerrar-modal-catalogo-listo"
                   >
-                    Cerrar
+                    Listo
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 4B. MODAL DE CONFIRMACIÓN PARA QUITAR EJERCICIO DEL DÍA */}
+          {confirmacionQuitar && (
+            <div
+              className="plan-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="titulo-confirmar-quitar-ej"
+              onClick={() => setConfirmacionQuitar(null)}
+              data-testid="modal-confirmar-quitar-ejercicio"
+            >
+              <div
+                className="plan-modal-content"
+                style={{ maxWidth: '440px' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="plan-modal-header">
+                  <h3 id="titulo-confirmar-quitar-ej" style={{ margin: 0 }}>
+                    Quitar del día
+                  </h3>
+                  <button
+                    type="button"
+                    className="plan-btn-order"
+                    onClick={() => setConfirmacionQuitar(null)}
+                    aria-label="Cancelar"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="plan-modal-body">
+                  <p style={{ margin: '0 0 0.5rem 0', color: '#0f172a' }}>
+                    ¿Querés quitar <strong>{confirmacionQuitar.nombreEjercicio}</strong> de{' '}
+                    {confirmacionQuitar.seccion === 'CALENTAMIENTO'
+                      ? `Calentamiento del Día ${confirmacionQuitar.indiceDia + 1}`
+                      : `Día ${confirmacionQuitar.indiceDia + 1}`}
+                    ?
+                  </p>
+                  <p className="card-helper" style={{ margin: 0 }}>
+                    Esta acción solo quita la incorporación de este día; no elimina el ejercicio del
+                    catálogo.
+                  </p>
+                </div>
+                <div className="plan-modal-footer" style={{ gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ minHeight: '40px' }}
+                    onClick={() => setConfirmacionQuitar(null)}
+                    data-testid="cancelar-quitar-ejercicio-btn"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="plan-btn-remove"
+                    onClick={confirmarQuitarEjercicioSeleccionado}
+                    data-testid="confirmar-quitar-ejercicio-btn"
+                  >
+                    <IconoPapelera /> Quitar del día
                   </button>
                 </div>
               </div>
@@ -2874,8 +3549,105 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   <span className="plan-badge plan-badge-muscle">
                     {dia.ocurrencias.length} ejercicio(s)
                   </span>
+                  {(dia.calentamiento?.length ?? 0) > 0 && (
+                    <span
+                      className="plan-badge"
+                      style={{
+                        background: '#fef3c7',
+                        color: '#92400e',
+                        border: '1px solid #fde68a',
+                      }}
+                    >
+                      +{dia.calentamiento!.length} calentamiento
+                    </span>
+                  )}
                 </div>
               </div>
+
+              {(dia.calentamiento?.length ?? 0) > 0 && (
+                <div
+                  className="plan-warmup-box"
+                  style={{ margin: '0.75rem' }}
+                  data-testid={`publicado-calentamiento-dia-${dia.orden}`}
+                >
+                  <div className="plan-warmup-header" style={{ marginBottom: '0.5rem' }}>
+                    <strong style={{ color: '#92400e', fontSize: '0.92rem' }}>
+                      Calentamiento ({dia.calentamiento!.length})
+                    </strong>
+                    <span style={{ fontSize: '0.78rem', color: '#b45309' }}>
+                      Prescripción fija para todas las semanas
+                    </span>
+                  </div>
+                  <div className="plan-table-wrapper">
+                    <table className="plan-spreadsheet-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '40px', textAlign: 'center' }}>#</th>
+                          <th style={{ minWidth: '200px' }}>Ejercicio</th>
+                          <th style={{ width: '90px', textAlign: 'center' }}>Series</th>
+                          <th style={{ width: '130px', textAlign: 'center' }}>Reps / Tiempo</th>
+                          <th style={{ minWidth: '180px' }}>Indicación</th>
+                          <th style={{ width: '110px', textAlign: 'center' }}>Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dia.calentamiento!.map((cal) => (
+                          <tr key={cal.id}>
+                            <td style={{ textAlign: 'center', fontWeight: 700, color: '#92400e' }}>
+                              {cal.orden}
+                            </td>
+                            <td>
+                              <div className="plan-cell-ex">
+                                <span className="plan-cell-ex-name">{cal.nombreEjercicio}</span>
+                                <div className="plan-cell-ex-badges">
+                                  <span className="plan-badge plan-badge-muscle">
+                                    {cal.grupoMuscular}
+                                  </span>
+                                </div>
+                                {cal.indicaciones && (
+                                  <p
+                                    className="card-helper"
+                                    style={{ margin: '0.2rem 0 0 0', fontSize: '0.78rem' }}
+                                  >
+                                    {cal.indicaciones}
+                                  </p>
+                                )}
+                              </div>
+                            </td>
+                            <td style={{ textAlign: 'center', fontWeight: 600 }}>
+                              {cal.cantidadSeries}
+                            </td>
+                            <td style={{ textAlign: 'center', fontWeight: 600 }}>
+                              {cal.modalidad === 'REPETICIONES'
+                                ? `${cal.repeticionesPrescritas} reps`
+                                : `${cal.segundosPrescritos} seg`}
+                            </td>
+                            <td>{cal.notaCalentamiento || '—'}</td>
+                            <td style={{ textAlign: 'center' }}>
+                              <button
+                                type="button"
+                                className="plan-btn-mini plan-btn-mini-info"
+                                onClick={() =>
+                                  setModalInfoEjercicio({
+                                    nombre: cal.nombreEjercicio,
+                                    grupoMuscular: cal.grupoMuscular,
+                                    modalidad: cal.modalidad,
+                                    indicaciones: cal.indicaciones,
+                                    videoUrlEmbed: cal.videoUrlEmbed,
+                                    videoUrlExterna: cal.videoUrlExterna,
+                                  })
+                                }
+                              >
+                                {cal.videoUrlEmbed ? 'Video / Info' : 'Info'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               <div className="plan-table-wrapper">
                 <table className="plan-spreadsheet-table">

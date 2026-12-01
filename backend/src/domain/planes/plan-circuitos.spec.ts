@@ -757,5 +757,185 @@ describe('Ampliación Funcional: Circuitos (E1, E2, E3), Semanas y Sesiones', ()
         });
       }).toThrow(/es obligatorio definir las vueltas de la semana 1/i);
     });
+
+    it('calentamiento por día: no consume bloques E1/E2/E3, no sustituye ejercicios principales, valida prescripción al publicar y se copia como snapshot de consulta en sesión sin participar del semáforo', () => {
+      const ejMovilidad = crearEjercicio(
+        'ej-mov',
+        'Movilidad torácica',
+        ModalidadEjercicio.REPETICIONES,
+        false,
+      );
+      const ejPrincipal = crearEjercicio(
+        'ej-prin',
+        'Sentadilla',
+        ModalidadEjercicio.REPETICIONES,
+        true,
+      );
+
+      const plan = PlanEntrenamiento.crearBorrador({
+        id: 'plan-calentamiento',
+        alumnoId: 'alumno-1',
+        autorId: 'profesor-1',
+        modalidad: ModalidadPlan.CIRCUITO_SEMANAL,
+        nombre: 'Plan con Calentamiento',
+        objetivoEntrenamiento: 'Fuerza con entrada en calor estructurada',
+        fechaInicioPropuesta: '2026-11-02',
+        semanas: 2,
+      });
+
+      // Solo calentamiento sin ejercicios principales: guarda borrador pero rechaza publicar
+      plan.actualizarBorrador({
+        revisionEsperada: 1,
+        dias: [
+          {
+            id: 'dia-1',
+            ocurrencias: [],
+            calentamiento: [
+              {
+                id: 'cal-1',
+                ejercicio: ejMovilidad,
+                notaCalentamiento: 'Respiración controlada',
+                datosPrescripcion: {
+                  cantidadSeries: 2,
+                  repeticionesPrescritas: null,
+                  segundosPrescritos: null,
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(plan.dias[0].calentamiento).toHaveLength(1);
+      expect(plan.dias[0].calentamiento[0].bloque).toBeNull();
+      expect(plan.dias[0].bloquesUtilizados()).toHaveLength(0);
+
+      expect(() =>
+        plan.publicar({
+          fechaActualArgentina: '2026-11-02',
+          instantePublicacion: new Date('2026-11-02T10:00:00Z'),
+          ejerciciosPorId: new Map([[ejMovilidad.id, ejMovilidad]]),
+          planesPublicadosExistentes: [],
+        }),
+      ).toThrow(/al menos un ejercicio/i);
+
+      // Agregamos ejercicio principal pero dejamos calentamiento con repeticiones faltantes -> rechaza al publicar
+      plan.actualizarBorrador({
+        revisionEsperada: 2,
+        dias: [
+          {
+            id: 'dia-1',
+            ocurrencias: [
+              {
+                id: 'oc-1',
+                ejercicio: ejPrincipal,
+                bloque: BloqueEstructura.E1,
+                datosPrescripcion: { cargaKg: 60 },
+              },
+            ],
+            calentamiento: [
+              {
+                id: 'cal-1',
+                ejercicio: ejMovilidad,
+                notaCalentamiento: 'Respiración controlada',
+                datosPrescripcion: {
+                  cantidadSeries: 2,
+                  repeticionesPrescritas: null,
+                  segundosPrescritos: null,
+                },
+              },
+            ],
+          },
+        ],
+        configuracionEstructuras: [
+          {
+            estructura: BloqueEstructura.E1,
+            micropausaSegundos: 30,
+            macropausaSegundos: 90,
+            semanas: [
+              { semana: 1, vueltas: 3, repeticiones: 8, rirObjetivo: 2 },
+              { semana: 2, vueltas: 4, repeticiones: 8, rirObjetivo: 1 },
+            ],
+          },
+        ],
+      });
+
+      expect(() =>
+        plan.publicar({
+          fechaActualArgentina: '2026-11-02',
+          instantePublicacion: new Date('2026-11-02T10:00:00Z'),
+          ejerciciosPorId: new Map([
+            [ejMovilidad.id, ejMovilidad],
+            [ejPrincipal.id, ejPrincipal],
+          ]),
+          planesPublicadosExistentes: [],
+        }),
+      ).toThrow(/repeticiones de calentamiento/i);
+
+      // Completamos calentamiento y publicamos
+      plan.actualizarBorrador({
+        revisionEsperada: 3,
+        dias: [
+          {
+            id: 'dia-1',
+            ocurrencias: [
+              {
+                id: 'oc-1',
+                ejercicio: ejPrincipal,
+                bloque: BloqueEstructura.E1,
+                datosPrescripcion: { cargaKg: 60 },
+              },
+            ],
+            calentamiento: [
+              {
+                id: 'cal-1',
+                ejercicio: ejMovilidad,
+                notaCalentamiento: 'Respiración controlada',
+                datosPrescripcion: {
+                  cantidadSeries: 2,
+                  repeticionesPrescritas: 10,
+                  segundosPrescritos: null,
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(plan.obtenerIdsEjerciciosImplicados()).toEqual(['ej-mov', 'ej-prin']);
+
+      plan.publicar({
+        fechaActualArgentina: '2026-11-02',
+        instantePublicacion: new Date('2026-11-02T10:00:00Z'),
+        ejerciciosPorId: new Map([
+          [ejMovilidad.id, ejMovilidad],
+          [ejPrincipal.id, ejPrincipal],
+        ]),
+        planesPublicadosExistentes: [],
+      });
+
+      expect(plan.estado).toBe(EstadoPlan.PUBLICADO);
+      expect(plan.dias[0].calentamiento[0].fichaPublicada?.nombre).toBe('Movilidad torácica');
+
+      // Al iniciar sesión en Semana 2 (4 vueltas), el calentamiento aparece UNA SOLA VEZ y no entra en ejercicios registrables
+      let seqId = 1;
+      const sesion = SesionEntrenamiento.iniciarDesdeDiaPlan({
+        id: 'ses-cal-1',
+        alumnoId: 'alumno-1',
+        plan,
+        diaPlanId: 'dia-1',
+        semana: 2,
+        fechaActualArgentina: '2026-11-02',
+        generarIdEjercicioEnSesion: () => `id-${seqId++}`,
+      });
+
+      expect(sesion.calentamiento).toHaveLength(1);
+      expect(sesion.calentamiento[0].fichaEjercicio.nombre).toBe('Movilidad torácica');
+      expect(sesion.calentamiento[0].prescripcion.cantidadSeries).toBe(2);
+      expect(sesion.calentamiento[0].prescripcion.repeticionesPrescritas).toBe(10);
+      expect(sesion.calentamiento[0].nota).toBe('Respiración controlada');
+      expect(sesion.ejercicios).toHaveLength(1);
+      expect(sesion.ejercicios[0].series).toHaveLength(4);
+    });
   });
 });

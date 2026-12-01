@@ -632,7 +632,9 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
     );
 
     // Verificar checklist de la vuelta inicial y tildar serie como realizada
-    expect(screen.getByTestId('checklist-vuelta-E1-1')).toHaveTextContent(/Checklist vuelta: 0\/1 completados/i);
+    expect(screen.getByTestId('checklist-vuelta-E1-1')).toHaveTextContent(
+      /Checklist vuelta: 0\/1 completados/i,
+    );
     const btnRealizada11 = screen.getByTestId('btn-serie-realizada-1-1');
     expect(btnRealizada11).toHaveTextContent(/Tildar realizada/i);
 
@@ -644,7 +646,9 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
     // Probar desmarcar serie del checklist y volver a tildar
     await user.click(screen.getByTestId('btn-serie-desmarcar-1-1'));
     expect(screen.getByTestId('estado-serie-1-1')).toHaveTextContent('PENDIENTE');
-    expect(screen.getByTestId('checklist-vuelta-E1-1')).toHaveTextContent(/Checklist vuelta: 0\/1 completados/i);
+    expect(screen.getByTestId('checklist-vuelta-E1-1')).toHaveTextContent(
+      /Checklist vuelta: 0\/1 completados/i,
+    );
 
     // Registrar serie realizada para Ejercicio 1 (Sentadilla)
     await user.click(screen.getByTestId('btn-serie-realizada-1-1'));
@@ -911,5 +915,325 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
       name: /Series individuales/i,
     }) as HTMLOptionElement;
     expect(opcionIndividual.disabled).toBe(true);
+  });
+
+  it('editor de planes: permite incorporar 3 ejercicios sucesivos sin cerrar el modal, reordenar y quitar con confirmación preservando datos, y configurar calentamiento por día', async () => {
+    const alumno = {
+      id: 'alu-1',
+      nombre: 'Pablo Alumno',
+      correo: 'pablo@gimnasio.local',
+      estado: 'ACTIVA' as const,
+      creadoEn: '2026-06-01T10:00:00.000Z',
+    };
+
+    const catalogoEjercicios = [
+      {
+        id: 'ej-1',
+        nombre: 'Sentadilla con barra',
+        grupoMuscular: 'Piernas',
+        modalidad: 'REPETICIONES',
+        admiteCarga: true,
+        convencionCarga: 'TOTAL',
+        indicaciones: 'Espalda neutra.',
+        videoId: null,
+        videoUrlEmbed: null,
+        videoUrlExterna: null,
+        activo: true,
+        usadoEnPlanPublicado: false,
+      },
+      {
+        id: 'ej-2',
+        nombre: 'Remo con mancuerna',
+        grupoMuscular: 'Espalda',
+        modalidad: 'REPETICIONES',
+        admiteCarga: true,
+        convencionCarga: 'POR_MANCUERNA',
+        indicaciones: 'Tirar hacia la cadera.',
+        videoId: null,
+        videoUrlEmbed: null,
+        videoUrlExterna: null,
+        activo: true,
+        usadoEnPlanPublicado: false,
+      },
+      {
+        id: 'ej-3',
+        nombre: 'Movilidad torácica',
+        grupoMuscular: 'Movilidad',
+        modalidad: 'TIEMPO',
+        admiteCarga: false,
+        convencionCarga: null,
+        indicaciones: 'Rotación lenta.',
+        videoId: null,
+        videoUrlEmbed: null,
+        videoUrlExterna: null,
+        activo: true,
+        usadoEnPlanPublicado: false,
+      },
+    ];
+
+    let planServidor: Record<string, unknown> = {
+      id: 'plan-mejoras-1',
+      alumnoId: 'alu-1',
+      autorId: 'prof-1',
+      autorNombre: 'Profesor Carlos',
+      estado: 'BORRADOR',
+      modalidad: 'CIRCUITO_SEMANAL',
+      nombre: 'Plan Mejoras Editor',
+      objetivoEntrenamiento: 'Fuerza y movilidad',
+      preparacionFisica: 'Entrada en calor general',
+      fechaInicio: '2026-11-01',
+      fechaFin: null,
+      semanas: 2,
+      condicionVigencia: null,
+      revision: 1,
+      cantidadDias: 1,
+      publicadoEn: null,
+      dias: [
+        {
+          id: 'dia-1',
+          orden: 1,
+          etiqueta: 'Día 1',
+          calentamiento: [],
+          ocurrencias: [],
+        },
+      ],
+      configuracionEstructuras: [
+        {
+          estructura: 'E1',
+          micropausaSegundos: 30,
+          macropausaSegundos: 90,
+          semanas: [
+            { semana: 1, vueltas: 3, repeticiones: 10, segundos: null, rirObjetivo: 2 },
+            { semana: 2, vueltas: 4, repeticiones: 8, segundos: null, rirObjetivo: 1 },
+          ],
+        },
+      ],
+    };
+
+    let ultimoPayloadPut: Record<string, unknown> | null = null;
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const metodo = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.endsWith('/api/auth/csrf')) {
+        return respuestaJson(200, { csrfToken: 'csrf-prof-1' });
+      }
+      if (url.endsWith('/api/auth/me')) {
+        return respuestaJson(200, {
+          cuenta: {
+            id: 'cta-prof-1',
+            correo: 'profesor@gimnasio.local',
+            rol: 'PROFESOR',
+            estado: 'ACTIVA',
+          },
+          profesor: {
+            id: 'prof-1',
+            nombre: 'Profesor Carlos',
+            correo: 'profesor@gimnasio.local',
+          },
+          csrfToken: 'csrf-prof-1',
+        });
+      }
+      if (url.endsWith('/api/alumnos') && metodo === 'GET') {
+        return respuestaJson(200, { alumnos: [alumno] });
+      }
+      if (url.includes('/api/ejercicios') && metodo === 'GET') {
+        return respuestaJson(200, {
+          ejercicios: catalogoEjercicios,
+          gruposMusculares: ['Piernas', 'Espalda', 'Movilidad'],
+        });
+      }
+      if (url.endsWith('/api/alumnos/alu-1/planes') && metodo === 'GET') {
+        return respuestaJson(200, {
+          planes: [planServidor],
+          fechaActualArgentina: '2026-11-01',
+        });
+      }
+      if (url.includes('/api/planes/plan-mejoras-1') && metodo === 'GET') {
+        return respuestaJson(200, { plan: planServidor });
+      }
+      if (url.includes('/api/planes/plan-mejoras-1') && metodo === 'PUT') {
+        const payload = JSON.parse(init?.body as string);
+        ultimoPayloadPut = payload;
+        planServidor = {
+          ...planServidor,
+          revision: (planServidor.revision as number) + 1,
+          dias: (payload.dias as Array<Record<string, unknown>>).map((d, idxDia) => ({
+            id: d.id,
+            orden: idxDia + 1,
+            etiqueta: `Día ${idxDia + 1}`,
+            calentamiento: ((d.calentamiento as Array<Record<string, unknown>>) ?? []).map(
+              (c, idxCal) => {
+                const ej = catalogoEjercicios.find((e) => e.id === c.ejercicioId)!;
+                return {
+                  id: c.id,
+                  ejercicioId: c.ejercicioId,
+                  orden: idxCal + 1,
+                  nombreEjercicio: ej.nombre,
+                  grupoMuscular: ej.grupoMuscular,
+                  modalidad: ej.modalidad,
+                  indicaciones: ej.indicaciones,
+                  videoId: null,
+                  videoUrlEmbed: null,
+                  videoUrlExterna: null,
+                  ejercicioActivoEnCatalogo: true,
+                  cantidadSeries: c.cantidadSeries,
+                  repeticionesPrescritas: c.repeticionesPrescritas,
+                  segundosPrescritos: c.segundosPrescritos,
+                  notaCalentamiento: c.notaCalentamiento,
+                };
+              },
+            ),
+            ocurrencias: ((d.ocurrencias as Array<Record<string, unknown>>) ?? []).map(
+              (oc, idxOc) => {
+                const ej = catalogoEjercicios.find((e) => e.id === oc.ejercicioId)!;
+                return {
+                  id: oc.id,
+                  ejercicioId: oc.ejercicioId,
+                  orden: idxOc + 1,
+                  bloque: oc.bloque,
+                  nombreEjercicio: ej.nombre,
+                  grupoMuscular: ej.grupoMuscular,
+                  modalidad: ej.modalidad,
+                  admiteCarga: ej.admiteCarga,
+                  convencionCarga: ej.convencionCarga,
+                  indicaciones: ej.indicaciones,
+                  videoId: null,
+                  videoUrlEmbed: null,
+                  videoUrlExterna: null,
+                  ejercicioActivoEnCatalogo: true,
+                  cantidadSeries: null,
+                  repeticionesPrescritas: null,
+                  segundosPrescritos: null,
+                  descansoSegundos: null,
+                  cargaKg: oc.cargaKg,
+                };
+              },
+            ),
+          })),
+        };
+        return respuestaJson(200, { plan: planServidor });
+      }
+      return respuestaJson(404, { codigo: 'NO_ENCONTRADO', mensaje: 'Ruta no encontrada' });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+    const user = userEvent.setup();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profesor-home')).toBeInTheDocument();
+    });
+    await user.click(screen.getByTestId('ver-planes-alumno-alu-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('profesor-planes-alumno-section')).toBeInTheDocument();
+    });
+    await user.click(screen.getByTestId('abrir-plan-plan-mejoras-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('editor-borrador-plan')).toBeInTheDocument();
+    });
+
+    // 1. Abrir buscador y agregar 3 ejercicios sucesivos sin cerrar el modal, cambiando búsqueda y destino
+    await user.click(screen.getByTestId('btn-buscar-catalogo-dia-1'));
+    expect(screen.getByTestId('modal-catalogo-ejercicios')).toBeInTheDocument();
+
+    // 1er ejercicio: Sentadilla -> Bloque E1
+    await user.type(screen.getByTestId('input-busqueda-catalogo-modal'), 'Sentadilla');
+    await user.click(screen.getByTestId('incorporar-ejercicio-ej-1'));
+    expect(screen.getByTestId('modal-catalogo-ejercicios')).toBeInTheDocument();
+    expect(screen.getByTestId('modal-catalogo-confirmacion')).toHaveTextContent(
+      /Ejercicio incorporado: Sentadilla con barra → Día 1 \(Bloque E1\)/i,
+    );
+    expect(screen.getByTestId('input-busqueda-catalogo-modal')).toHaveValue('Sentadilla');
+    expect(screen.getByTestId('incorporar-ejercicio-ej-1')).toHaveTextContent(/Agregar otra vez/i);
+
+    // 2do ejercicio: cambiar búsqueda a Remo y destino a Bloque E2
+    await user.selectOptions(screen.getByTestId('select-destino-modal-catalogo'), 'E2');
+    await user.clear(screen.getByTestId('input-busqueda-catalogo-modal'));
+    await user.type(screen.getByTestId('input-busqueda-catalogo-modal'), 'Remo');
+    await user.click(screen.getByTestId('incorporar-ejercicio-ej-2'));
+    expect(screen.getByTestId('modal-catalogo-ejercicios')).toBeInTheDocument();
+    expect(screen.getByTestId('modal-catalogo-confirmacion')).toHaveTextContent(
+      /Remo con mancuerna → Día 1 \(Bloque E2\)/i,
+    );
+
+    // 3er ejercicio: cambiar destino a Calentamiento y buscar Movilidad
+    await user.selectOptions(screen.getByTestId('select-destino-modal-catalogo'), 'CALENTAMIENTO');
+    await user.clear(screen.getByTestId('input-busqueda-catalogo-modal'));
+    await user.type(screen.getByTestId('input-busqueda-catalogo-modal'), 'Movilidad');
+    await user.click(screen.getByTestId('incorporar-ejercicio-ej-3'));
+    expect(screen.getByTestId('modal-catalogo-ejercicios')).toBeInTheDocument();
+    expect(screen.getByTestId('modal-catalogo-confirmacion')).toHaveTextContent(
+      /Movilidad torácica → Día 1 \(Calentamiento\)/i,
+    );
+
+    // Cerrar modal con "Listo"
+    await user.click(screen.getByTestId('cerrar-modal-catalogo-listo'));
+    expect(screen.queryByTestId('modal-catalogo-ejercicios')).not.toBeInTheDocument();
+
+    // 2. Verificar que se incorporaron al bloque y calentamiento correctos
+    expect(screen.getByTestId('borrador-calentamiento-1-1')).toHaveTextContent(
+      /Movilidad torácica/i,
+    );
+    expect(screen.getByTestId('borrador-ocurrencia-1-1')).toHaveTextContent(
+      /Sentadilla con barra/i,
+    );
+    expect(screen.getByTestId('select-bloque-ocurrencia-1-1')).toHaveValue('E1');
+    expect(screen.getByTestId('borrador-ocurrencia-1-2')).toHaveTextContent(/Remo con mancuerna/i);
+    expect(screen.getByTestId('select-bloque-ocurrencia-1-2')).toHaveValue('E2');
+
+    // Cargar pesos objetivo antes de reordenar
+    await user.type(screen.getByTestId('input-carga-1-1'), '80');
+    await user.type(screen.getByTestId('input-carga-1-2'), '24');
+
+    // 3. Reordenar: subir #2 (Remo) -> debe conservar su bloque E2 y su carga 24 kg
+    expect(screen.getByTestId('subir-ocurrencia-1-1')).toBeDisabled();
+    expect(screen.getByTestId('bajar-ocurrencia-1-2')).toBeDisabled();
+    await user.click(screen.getByTestId('subir-ocurrencia-1-2'));
+
+    expect(screen.getByTestId('borrador-ocurrencia-1-1')).toHaveTextContent(/Remo con mancuerna/i);
+    expect(screen.getByTestId('select-bloque-ocurrencia-1-1')).toHaveValue('E2');
+    expect(screen.getByTestId('input-carga-1-1')).toHaveValue('24');
+    expect(screen.getByTestId('borrador-ocurrencia-1-2')).toHaveTextContent(
+      /Sentadilla con barra/i,
+    );
+    expect(screen.getByTestId('select-bloque-ocurrencia-1-2')).toHaveValue('E1');
+    expect(screen.getByTestId('input-carga-1-2')).toHaveValue('80');
+
+    // 4. Quitar con confirmación breve que incluye el nombre del ejercicio
+    await user.click(screen.getByTestId('quitar-ocurrencia-1-1'));
+    expect(screen.getByTestId('modal-confirmar-quitar-ejercicio')).toHaveTextContent(
+      /Remo con mancuerna/i,
+    );
+    expect(screen.getByTestId('modal-confirmar-quitar-ejercicio')).toHaveTextContent(
+      /no elimina el ejercicio del catálogo/i,
+    );
+    await user.click(screen.getByTestId('confirmar-quitar-ejercicio-btn'));
+
+    // Solo queda Sentadilla con su carga de 80 kg y bloque E1 intactos
+    expect(screen.queryByTestId('borrador-ocurrencia-1-2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('borrador-ocurrencia-1-1')).toHaveTextContent(
+      /Sentadilla con barra/i,
+    );
+    expect(screen.getByTestId('input-carga-1-1')).toHaveValue('80');
+
+    // 5. Editar nota de calentamiento, guardar y comprobar payload enviado y recarga
+    await user.type(screen.getByTestId('input-calentamiento-nota-1-1'), 'Suave y controlado');
+    await user.click(screen.getByTestId('guardar-borrador-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('planes-profesor-feedback')).toHaveTextContent(
+        /Borrador guardado correctamente \(revisión #2\)/i,
+      );
+    });
+
+    expect(ultimoPayloadPut).not.toBeNull();
+    const diasEnviados = ultimoPayloadPut!.dias as Array<{
+      calentamiento: Array<{ notaCalentamiento: string; cantidadSeries: number }>;
+    }>;
+    expect(diasEnviados[0].calentamiento).toHaveLength(1);
+    expect(diasEnviados[0].calentamiento[0].notaCalentamiento).toBe('Suave y controlado');
+    expect(diasEnviados[0].calentamiento[0].cantidadSeries).toBe(2);
+    expect(screen.getByTestId('input-calentamiento-nota-1-1')).toHaveValue('Suave y controlado');
   });
 });

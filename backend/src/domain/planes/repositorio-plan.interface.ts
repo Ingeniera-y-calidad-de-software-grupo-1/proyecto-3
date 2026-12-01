@@ -30,10 +30,29 @@ export interface VistaOcurrenciaPlan {
   cargaKg: number | null;
 }
 
+export interface VistaCalentamientoPlan {
+  id: string;
+  ejercicioId: string;
+  orden: number;
+  nombreEjercicio: string;
+  grupoMuscular: string;
+  modalidad: ModalidadEjercicio;
+  indicaciones: string | null;
+  videoId: string | null;
+  videoUrlEmbed: string | null;
+  videoUrlExterna: string | null;
+  ejercicioActivoEnCatalogo: boolean;
+  cantidadSeries: number | null;
+  repeticionesPrescritas: number | null;
+  segundosPrescritos: number | null;
+  notaCalentamiento: string | null;
+}
+
 export interface VistaDiaPlan {
   id: string;
   orden: number;
   etiqueta: string;
+  calentamiento: VistaCalentamientoPlan[];
   ocurrencias: VistaOcurrenciaPlan[];
 }
 

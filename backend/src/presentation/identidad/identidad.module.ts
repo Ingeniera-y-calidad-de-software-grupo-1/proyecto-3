@@ -109,12 +109,14 @@ import { VerificadorAsignacionesMysql } from '../../infrastructure/identidad/per
 import { GeneradorIdentidadCripto } from '../../infrastructure/identidad/seguridad/generador-identidad-cripto';
 import { RelojSistemaReal } from '../../infrastructure/identidad/seguridad/reloj-sistema-real';
 import { ServicioHashScrypt } from '../../infrastructure/identidad/seguridad/servicio-hash-scrypt';
+import { CalentamientoDiaPlanOrmEntity } from '../../infrastructure/planes/persistencia/calentamiento-dia-plan.orm-entity';
 import { DiaPlanOrmEntity } from '../../infrastructure/planes/persistencia/dia-plan.orm-entity';
 import { OcurrenciaPlanOrmEntity } from '../../infrastructure/planes/persistencia/ocurrencia-plan.orm-entity';
 import { PlanEntrenamientoOrmEntity } from '../../infrastructure/planes/persistencia/plan-entrenamiento.orm-entity';
 import { PlanEstructuraConfigOrmEntity } from '../../infrastructure/planes/persistencia/plan-estructura-config.orm-entity';
 import { PlanSemanaPrescripcionOrmEntity } from '../../infrastructure/planes/persistencia/plan-semana-prescripcion.orm-entity';
 import { RepositorioPlanMysql } from '../../infrastructure/planes/persistencia/repositorio-plan-mysql';
+import { CalentamientoEnSesionOrmEntity } from '../../infrastructure/sesiones/persistencia/calentamiento-en-sesion.orm-entity';
 import { EjercicioEnSesionOrmEntity } from '../../infrastructure/sesiones/persistencia/ejercicio-en-sesion.orm-entity';
 import { RepositorioSesionEntrenamientoMysql } from '../../infrastructure/sesiones/persistencia/repositorio-sesion-entrenamiento-mysql';
 import { SerieRegistradaOrmEntity } from '../../infrastructure/sesiones/persistencia/serie-registrada.orm-entity';
@@ -592,8 +594,10 @@ export class IdentidadModule {
           PlanSemanaPrescripcionOrmEntity,
           DiaPlanOrmEntity,
           OcurrenciaPlanOrmEntity,
+          CalentamientoDiaPlanOrmEntity,
           SesionEntrenamientoOrmEntity,
           EjercicioEnSesionOrmEntity,
+          CalentamientoEnSesionOrmEntity,
           SerieRegistradaOrmEntity,
           MedicionCorporalOrmEntity,
         ]),

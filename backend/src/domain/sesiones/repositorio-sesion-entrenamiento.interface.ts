@@ -88,7 +88,26 @@ export interface VistaResumenSesion {
   cerradaEn: Date | null;
 }
 
+export interface VistaCalentamientoEnSesion {
+  id: string;
+  ocurrenciaPlanId: string;
+  ejercicioId: string;
+  orden: number;
+  nombreEjercicio: string;
+  grupoMuscular: string;
+  indicaciones: string | null;
+  modalidad: ModalidadEjercicio;
+  videoId: string | null;
+  videoUrlEmbed: string | null;
+  videoUrlExterna: string | null;
+  cantidadSeries: number;
+  repeticionesPrescritas: number | null;
+  segundosPrescritos: number | null;
+  notaCalentamiento: string | null;
+}
+
 export interface VistaDetalleSesion extends VistaResumenSesion {
+  calentamiento: VistaCalentamientoEnSesion[];
   ejercicios: VistaEjercicioEnSesion[];
 }
 
@@ -180,6 +199,28 @@ export function construirVistaDetalleSesion(sesion: SesionEntrenamiento): VistaD
     };
   });
 
+  const calentamiento: VistaCalentamientoEnSesion[] = sesion.calentamiento.map((cal) => {
+    const ficha = cal.fichaEjercicio;
+    const presc = cal.prescripcion;
+    return {
+      id: cal.id,
+      ocurrenciaPlanId: cal.ocurrenciaPlanId,
+      ejercicioId: cal.ejercicioId,
+      orden: cal.orden,
+      nombreEjercicio: ficha.nombre,
+      grupoMuscular: ficha.grupoMuscular,
+      indicaciones: ficha.indicaciones,
+      modalidad: presc.modalidad,
+      videoId: ficha.video ? ficha.video.videoId : null,
+      videoUrlEmbed: ficha.video ? ficha.video.urlEmbed : null,
+      videoUrlExterna: ficha.video ? ficha.video.urlCanonicaWatch : null,
+      cantidadSeries: presc.cantidadSeries,
+      repeticionesPrescritas: presc.repeticionesPrescritas,
+      segundosPrescritos: presc.segundosPrescritos,
+      notaCalentamiento: cal.nota,
+    };
+  });
+
   return {
     id: sesion.id,
     alumnoId: sesion.alumnoId,
@@ -207,6 +248,7 @@ export function construirVistaDetalleSesion(sesion: SesionEntrenamiento): VistaD
     iniciadaEn: sesion.iniciadaEn,
     actualizadaEn: sesion.actualizadaEn,
     cerradaEn: sesion.cerradaEn,
+    calentamiento,
     ejercicios,
   };
 }

@@ -13,14 +13,18 @@ import { CrearSesionesEntrenamiento1730420000000 } from '../../src/infrastructur
 import { CrearMedicionesCorporales1730430000000 } from '../../src/infrastructure/database/migrations/1730430000000-CrearMedicionesCorporales';
 import { AmpliacionPlanesCircuitosYSemanas1730440000000 } from '../../src/infrastructure/database/migrations/1730440000000-AmpliacionPlanesCircuitosYSemanas';
 import { RestablecerConfiguracionCompartidaEstructuras1730450000000 } from '../../src/infrastructure/database/migrations/1730450000000-RestablecerConfiguracionCompartidaEstructuras';
+import { AgregarEncuestaWellness1730460000000 } from '../../src/infrastructure/database/migrations/1730460000000-AgregarEncuestaWellness';
+import { AgregarCalentamientoPorDia1730470000000 } from '../../src/infrastructure/database/migrations/1730470000000-AgregarCalentamientoPorDia';
 import { CuentaOrmEntity } from '../../src/infrastructure/identidad/persistencia/cuenta.orm-entity';
 import { SesionAutenticacionOrmEntity } from '../../src/infrastructure/identidad/persistencia/sesion-autenticacion.orm-entity';
 import { MedicionCorporalOrmEntity } from '../../src/infrastructure/mediciones/persistencia/medicion-corporal.orm-entity';
+import { CalentamientoDiaPlanOrmEntity } from '../../src/infrastructure/planes/persistencia/calentamiento-dia-plan.orm-entity';
 import { DiaPlanOrmEntity } from '../../src/infrastructure/planes/persistencia/dia-plan.orm-entity';
 import { OcurrenciaPlanOrmEntity } from '../../src/infrastructure/planes/persistencia/ocurrencia-plan.orm-entity';
 import { PlanEntrenamientoOrmEntity } from '../../src/infrastructure/planes/persistencia/plan-entrenamiento.orm-entity';
 import { PlanEstructuraConfigOrmEntity } from '../../src/infrastructure/planes/persistencia/plan-estructura-config.orm-entity';
 import { PlanSemanaPrescripcionOrmEntity } from '../../src/infrastructure/planes/persistencia/plan-semana-prescripcion.orm-entity';
+import { CalentamientoEnSesionOrmEntity } from '../../src/infrastructure/sesiones/persistencia/calentamiento-en-sesion.orm-entity';
 import { EjercicioEnSesionOrmEntity } from '../../src/infrastructure/sesiones/persistencia/ejercicio-en-sesion.orm-entity';
 import { SerieRegistradaOrmEntity } from '../../src/infrastructure/sesiones/persistencia/serie-registrada.orm-entity';
 import { SesionEntrenamientoOrmEntity } from '../../src/infrastructure/sesiones/persistencia/sesion-entrenamiento.orm-entity';
@@ -85,8 +89,10 @@ export async function inicializarBaseDatosPrueba(): Promise<DataSource> {
       PlanSemanaPrescripcionOrmEntity,
       DiaPlanOrmEntity,
       OcurrenciaPlanOrmEntity,
+      CalentamientoDiaPlanOrmEntity,
       SesionEntrenamientoOrmEntity,
       EjercicioEnSesionOrmEntity,
+      CalentamientoEnSesionOrmEntity,
       SerieRegistradaOrmEntity,
       MedicionCorporalOrmEntity,
     ],
@@ -99,6 +105,8 @@ export async function inicializarBaseDatosPrueba(): Promise<DataSource> {
       CrearMedicionesCorporales1730430000000,
       AmpliacionPlanesCircuitosYSemanas1730440000000,
       RestablecerConfiguracionCompartidaEstructuras1730450000000,
+      AgregarEncuestaWellness1730460000000,
+      AgregarCalentamientoPorDia1730470000000,
     ],
     synchronize: false,
     logging: false,
@@ -122,8 +130,10 @@ export async function limpiarTablasBasePrueba(dataSource: DataSource): Promise<v
   }
 
   await dataSource.query('DELETE FROM `series_registradas`');
+  await dataSource.query('DELETE FROM `calentamiento_en_sesion`');
   await dataSource.query('DELETE FROM `ejercicios_en_sesion`');
   await dataSource.query('DELETE FROM `sesiones_entrenamiento`');
+  await dataSource.query('DELETE FROM `calentamiento_dia_plan`');
   await dataSource.query('DELETE FROM `ocurrencias_plan`');
   await dataSource.query('DELETE FROM `dias_plan`');
   await dataSource.query('DELETE FROM `plan_semanas_prescripcion`');

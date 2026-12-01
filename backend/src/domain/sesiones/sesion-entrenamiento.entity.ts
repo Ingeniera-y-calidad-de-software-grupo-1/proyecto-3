@@ -3,6 +3,7 @@ import { CargaKg } from '../planes/carga-kg.vo';
 import { EstadoPlan } from '../planes/estado-plan.enum';
 import { ModalidadPlan } from '../planes/modalidad-plan.enum';
 import { PlanEntrenamiento } from '../planes/plan-entrenamiento.entity';
+import { CalentamientoEnSesion } from './calentamiento-en-sesion.entity';
 import { ClasificadorEjecucion } from './clasificador-ejecucion.service';
 import { EjercicioEnSesion } from './ejercicio-en-sesion.entity';
 import { EncuestaWellness } from './encuesta-wellness.vo';
@@ -41,6 +42,7 @@ export interface PropiedadesSesionEntrenamiento {
   estado: EstadoSesion;
   revision: number;
   ejercicios: EjercicioEnSesion[];
+  calentamiento?: CalentamientoEnSesion[];
   motivoCancelacion: Motivo | null;
   wellness?: EncuestaWellness | null;
   iniciadaEn: Date;
@@ -65,6 +67,7 @@ export class SesionEntrenamiento {
   private _estado: EstadoSesion;
   private _revision: number;
   private readonly _ejercicios: EjercicioEnSesion[];
+  private readonly _calentamiento: CalentamientoEnSesion[];
   private _motivoCancelacion: Motivo | null;
   private _wellness: EncuestaWellness | null;
   private readonly _iniciadaEn: Date;
@@ -85,6 +88,7 @@ export class SesionEntrenamiento {
     this._estado = props.estado;
     this._revision = props.revision;
     this._ejercicios = props.ejercicios;
+    this._calentamiento = props.calentamiento ?? [];
     this._motivoCancelacion = props.motivoCancelacion;
     this._wellness = props.wellness ?? null;
     this._iniciadaEn = props.iniciadaEn;
@@ -148,6 +152,15 @@ export class SesionEntrenamiento {
     }
 
     const ahora = params.fechaInicio ?? new Date();
+    const calentamientoEnSesion = [...diaSeleccionado.calentamiento]
+      .sort((a, b) => a.orden - b.orden)
+      .map((cal, idx) =>
+        CalentamientoEnSesion.crearDesdeOcurrenciaPublicada({
+          id: params.generarIdEjercicioEnSesion(),
+          ocurrencia: cal,
+          orden: idx + 1,
+        }),
+      );
 
     if (params.plan.modalidad === ModalidadPlan.CIRCUITO_SEMANAL) {
       if (
@@ -209,6 +222,7 @@ export class SesionEntrenamiento {
         estado: EstadoSesion.EN_CURSO,
         revision: 1,
         ejercicios: ejerciciosEnSesion,
+        calentamiento: calentamientoEnSesion,
         motivoCancelacion: null,
         wellness: params.wellness ?? null,
         iniciadaEn: ahora,
@@ -239,6 +253,7 @@ export class SesionEntrenamiento {
       estado: EstadoSesion.EN_CURSO,
       revision: 1,
       ejercicios: ejerciciosEnSesion,
+      calentamiento: calentamientoEnSesion,
       motivoCancelacion: null,
       wellness: params.wellness ?? null,
       iniciadaEn: ahora,
@@ -282,6 +297,9 @@ export class SesionEntrenamiento {
     }
 
     const ejerciciosOrdenados = [...props.ejercicios].sort((a, b) => a.orden - b.orden);
+    const calentamientoOrdenado = [...(props.calentamiento ?? [])].sort(
+      (a, b) => a.orden - b.orden,
+    );
 
     return new SesionEntrenamiento({
       ...props,
@@ -290,6 +308,7 @@ export class SesionEntrenamiento {
       planId: planIdLimpio,
       diaPlanId: diaPlanIdLimpio,
       ejercicios: ejerciciosOrdenados,
+      calentamiento: calentamientoOrdenado,
     });
   }
 
@@ -664,6 +683,10 @@ export class SesionEntrenamiento {
 
   public get ejercicios(): readonly EjercicioEnSesion[] {
     return this._ejercicios;
+  }
+
+  public get calentamiento(): readonly CalentamientoEnSesion[] {
+    return this._calentamiento;
   }
 
   public get motivoCancelacion(): Motivo | null {

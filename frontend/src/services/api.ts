@@ -145,7 +145,26 @@ export interface VistaResumenSesionDto {
   cerradaEn: string | null;
 }
 
+export interface VistaCalentamientoEnSesionDto {
+  id: string;
+  ocurrenciaPlanId: string;
+  ejercicioId: string;
+  orden: number;
+  nombreEjercicio: string;
+  grupoMuscular: string;
+  indicaciones: string | null;
+  modalidad: ModalidadEjercicio;
+  videoId: string | null;
+  videoUrlEmbed: string | null;
+  videoUrlExterna: string | null;
+  cantidadSeries: number;
+  repeticionesPrescritas: number | null;
+  segundosPrescritos: number | null;
+  notaCalentamiento: string | null;
+}
+
 export interface VistaDetalleSesionDto extends VistaResumenSesionDto {
+  calentamiento?: VistaCalentamientoEnSesionDto[];
   ejercicios: VistaEjercicioEnSesionDto[];
 }
 
@@ -193,10 +212,29 @@ export interface VistaOcurrenciaPlanDto {
   cargaKg: number | null;
 }
 
+export interface VistaCalentamientoPlanDto {
+  id: string;
+  ejercicioId: string;
+  orden: number;
+  nombreEjercicio: string;
+  grupoMuscular: string;
+  modalidad: ModalidadEjercicio;
+  indicaciones: string | null;
+  videoId: string | null;
+  videoUrlEmbed: string | null;
+  videoUrlExterna: string | null;
+  ejercicioActivoEnCatalogo: boolean;
+  cantidadSeries: number | null;
+  repeticionesPrescritas: number | null;
+  segundosPrescritos: number | null;
+  notaCalentamiento: string | null;
+}
+
 export interface VistaDiaPlanDto {
   id: string;
   orden: number;
   etiqueta: string;
+  calentamiento?: VistaCalentamientoPlanDto[];
   ocurrencias: VistaOcurrenciaPlanDto[];
 }
 
@@ -235,9 +273,19 @@ export interface EntradaOcurrenciaBorradorDto {
   cargaKg?: number | null;
 }
 
+export interface EntradaCalentamientoBorradorDto {
+  id?: string;
+  ejercicioId: string;
+  cantidadSeries?: number | null;
+  repeticionesPrescritas?: number | null;
+  segundosPrescritos?: number | null;
+  notaCalentamiento?: string | null;
+}
+
 export interface EntradaDiaBorradorDto {
   id?: string;
   ocurrencias?: EntradaOcurrenciaBorradorDto[];
+  calentamiento?: EntradaCalentamientoBorradorDto[];
 }
 
 export interface EjercicioCatalogoDto {
