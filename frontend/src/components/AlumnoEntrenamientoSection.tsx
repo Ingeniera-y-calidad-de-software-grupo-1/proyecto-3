@@ -437,19 +437,13 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         <div
           className="alert alert-warning"
           role="status"
-          style={{
-            background: '#fffbeb',
-            border: '1px solid #f59e0b',
-            color: '#92400e',
-            margin: '0.5rem 0',
-          }}
           data-testid="aviso-plan-actualizado-en-curso"
         >
           <strong>
             Hay una actualización disponible del plan (v
             {sesion.planActualizadoDisponible.versionVigente})
           </strong>
-          <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.88rem' }}>
+          <p className="entrenamiento-banner-text">
             Esta sesión comenzó con la versión v{sesion.versionPlan} y conserva su contenido
             original. Para aplicar la actualización inmediatamente, cancelá esta sesión e iniciá una
             nueva desde la versión vigente.
@@ -464,11 +458,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
       {sesion.modalidad === 'CIRCUITO_SEMANAL' && (
         <div
           className="alert alert-info"
-          style={{ margin: '0.75rem 0' }}
           data-testid="circuito-info-banner"
         >
           <strong>Modalidad Circuito por Bloques (Semana {sesion.semanaSeleccionada ?? 1})</strong>
-          <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem' }}>
+          <p className="entrenamiento-banner-text">
             Consultá los ejercicios de cada estructura en el orden del plan. Las pausas y el RIR
             objetivo son indicaciones informativas: no imponen cronómetros bloqueantes. Al finalizar
             el entrenamiento, completá tu autovaloración de cada ejercicio para generar el semáforo.
@@ -659,13 +652,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                     )}
                   </div>
                   {videoAbiertoCal && cal.videoUrlEmbed && (
-                    <div>
+                    <div className="video-embed-container modal-video-wrapper">
                       <iframe
                         title={`Video de calentamiento: ${cal.nombreEjercicio}`}
                         src={cal.videoUrlEmbed}
-                        width="100%"
-                        height="220"
-                        style={{ border: 0, borderRadius: '6px' }}
+                        className="video-embed-iframe"
                         allowFullScreen
                       />
                     </div>
@@ -785,13 +776,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                                 )}
                               </div>
                               {reproduciendoVideo && (
-                                <div style={{ marginTop: '0.5rem' }}>
+                                <div className="video-embed-container modal-video-wrapper">
                                   <iframe
                                     title={`Video de ${ej.nombreEjercicio}`}
                                     src={ej.videoUrlEmbed}
-                                    width="100%"
-                                    height="220"
-                                    style={{ border: 0, borderRadius: '6px' }}
+                                    className="video-embed-iframe"
                                     allowFullScreen
                                   />
                                 </div>
@@ -853,10 +842,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                               </span>
                               {esEnCurso ? (
                                 <div
-                                  className="form-actions"
+                                  className="form-actions percepcion-options-group"
                                   role="group"
                                   aria-label={`Percepción de dificultad para ${ej.nombreEjercicio}`}
-                                  style={{ display: 'inline-flex', margin: 0, gap: '0.4rem' }}
                                 >
                                   {OPCIONES_VALORACION.map((opcion) => {
                                     const seleccionada = percepcionLocal === opcion;
@@ -1004,13 +992,11 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
                       )}
                     </div>
                     {reproduciendoVideo && (
-                      <div style={{ marginTop: '0.75rem' }}>
+                      <div className="video-embed-container modal-video-wrapper">
                         <iframe
                           title={`Video demostrativo de ${ej.nombreEjercicio}`}
                           src={ej.videoUrlEmbed}
-                          width="100%"
-                          height="280"
-                          style={{ border: 0, borderRadius: '8px' }}
+                          className="video-embed-iframe"
                           allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
                           allowFullScreen
                         />
@@ -1036,10 +1022,9 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
                     {esEnCurso ? (
                       <div
-                        className="form-actions"
+                        className="form-actions percepcion-options-group"
                         role="group"
                         aria-label={`Percepción de dificultad para ${ej.nombreEjercicio}`}
-                        style={{ gap: '0.4rem' }}
                       >
                         {OPCIONES_VALORACION.map((opcion) => {
                           const seleccionada = percepcionLocal === opcion;
@@ -1109,7 +1094,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
             </div>
           )}
 
-          <div className="form-actions">
+          <div className="form-actions entrenamiento-footer-actions">
             <button
               type="button"
               className="btn btn-secondary entrenamiento-btn-secondary"
@@ -1122,7 +1107,7 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
 
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary entrenamiento-btn-finalizar"
               onClick={() => void manejarFinalizar()}
               disabled={guardandoAvance || finalizando || cancelando}
               data-testid="finalizar-sesion-btn"

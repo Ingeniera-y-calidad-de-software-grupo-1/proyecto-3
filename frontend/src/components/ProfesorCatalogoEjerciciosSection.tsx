@@ -315,6 +315,8 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
   };
 
   const hayFiltroActivo = busquedaAplicada.trim().length > 0 || grupoFiltro.trim().length > 0;
+  const ejerciciosActivosCount = ejercicios.filter((e) => e.activo).length;
+  const ejerciciosConVideoCount = ejercicios.filter((e) => Boolean(e.videoId)).length;
 
   return (
     <div className="section-container" data-testid="profesor-catalogo-ejercicios-section">
@@ -325,6 +327,21 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
           Administrá ejercicios reutilizables entre los profesores activos del gimnasio, con
           modalidad, convención de carga y videos demostrativos de YouTube.
         </p>
+      </div>
+
+      <div className="admin-kpi-grid" aria-label="Resumen del catálogo de ejercicios">
+        <div className="kpi-card">
+          <span className="kpi-label">Ejercicios visibles</span>
+          <strong className="kpi-value">{ejercicios.length}</strong>
+        </div>
+        <div className="kpi-card kpi-card-ok">
+          <span className="kpi-label">Activos</span>
+          <strong className="kpi-value">{ejerciciosActivosCount}</strong>
+        </div>
+        <div className="kpi-card kpi-card-info">
+          <span className="kpi-label">Con video</span>
+          <strong className="kpi-value">{ejerciciosConVideoCount}</strong>
+        </div>
       </div>
 
       {avisoOperacion && (
@@ -339,8 +356,11 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
 
       <div className="admin-grid">
         <div className="admin-forms-col">
-          <section className="card form-stack" aria-labelledby="heading-crear-ejercicio">
-            <div>
+          <section
+            className="card form-stack admin-form-card"
+            aria-labelledby="heading-crear-ejercicio"
+          >
+            <div className="card-heading-group">
               <h2 id="heading-crear-ejercicio">Registrar Ejercicio</h2>
               <p className="card-helper">
                 Definí las características del ejercicio para el catálogo compartido. Las series,
@@ -602,14 +622,14 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
                 return (
                   <li
                     key={ej.id}
-                    className={`profesor-item ${
+                    className={`profesor-item catalogo-item ${
                       ejercicioDetalle?.id === ej.id || ejercicioEditando?.id === ej.id
                         ? 'item-active'
                         : ''
-                    }`}
+                    } ${!ej.activo ? 'catalogo-item-inactive' : ''}`}
                     data-testid={`ejercicio-item-${ej.id}`}
                   >
-                    <div className="profesor-info">
+                    <div className="profesor-info catalogo-item-info">
                       <div className="profesor-title-row">
                         <span className="profesor-name">{ej.nombre}</span>
                         <span
@@ -618,16 +638,25 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
                         >
                           {ej.activo ? 'Activo' : 'Inactivo'}
                         </span>
+                        {ej.usadoEnPlanPublicado && (
+                          <span className="status-pill pill-frozen">Congelado (en plan)</span>
+                        )}
                         {ej.videoId && <span className="status-pill pill-info">Con video</span>}
                       </div>
-                      <span className="profesor-email">
-                        Grupo: <strong>{ej.grupoMuscular}</strong> • Modalidad:{' '}
-                        <strong>{formatearModalidad(ej.modalidad)}</strong> •{' '}
-                        {formatearConvencionCarga(ej.admiteCarga, ej.convencionCarga)}
-                      </span>
+                      <div className="catalogo-meta-row">
+                        <span className="plan-badge plan-badge-muscle">{ej.grupoMuscular}</span>
+                        <span className="plan-badge plan-badge-modality">
+                          {formatearModalidad(ej.modalidad)}
+                        </span>
+                        <span
+                          className={`plan-badge ${ej.admiteCarga ? 'plan-badge-load' : 'plan-badge-neutral'}`}
+                        >
+                          {formatearConvencionCarga(ej.admiteCarga, ej.convencionCarga)}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="profesor-actions">
+                    <div className="profesor-actions catalogo-item-actions">
                       <button
                         type="button"
                         className={`btn btn-sm ${
@@ -668,7 +697,7 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
 
                     {pidiendoConfirmacion && (
                       <div
-                        className="confirm-banner"
+                        className="confirm-banner confirm-banner-warning"
                         role="region"
                         aria-label={`Confirmar desactivación de ${ej.nombre}`}
                         data-testid={`confirmacion-desactivar-${ej.id}`}
@@ -735,10 +764,10 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
                     {ejercicioDetalle.activo ? 'Activo' : 'Inactivo'}
                   </span>
                   {ejercicioDetalle.usadoEnPlanPublicado && (
-                    <span className="status-pill pill-info">Usado en plan publicado</span>
+                    <span className="status-pill pill-frozen">Usado en plan publicado</span>
                   )}
                 </div>
-                <p className="card-helper" style={{ marginTop: '0.4rem' }}>
+                <p className="card-helper modal-meta-helper">
                   Grupo muscular: <strong>{ejercicioDetalle.grupoMuscular}</strong> • Modalidad:{' '}
                   <strong>{formatearModalidad(ejercicioDetalle.modalidad)}</strong> • Carga:{' '}
                   <strong>
@@ -783,7 +812,7 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
                       eliminado, es privado o el autor deshabilitó la inserción, el ejercicio sigue
                       disponible y podés intentar abrir el enlace directamente en YouTube.
                     </p>
-                    <div className="form-actions" style={{ marginTop: '0.5rem' }}>
+                    <div className="form-actions modal-video-actions">
                       {!reproductorVisible ? (
                         <button
                           type="button"
@@ -819,9 +848,8 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
 
                     {reproductorVisible && ejercicioDetalle.videoUrlEmbed && (
                       <div
-                        className="video-embed-container"
+                        className="video-embed-container modal-video-wrapper"
                         data-testid="youtube-embed-wrapper"
-                        style={{ marginTop: '0.75rem' }}
                       >
                         <iframe
                           src={ejercicioDetalle.videoUrlEmbed}
@@ -840,10 +868,7 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
               </div>
             </div>
 
-            <div
-              className="catalog-modal-footer form-actions"
-              style={{ justifyContent: 'space-between' }}
-            >
+            <div className="catalog-modal-footer form-actions modal-footer-between">
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -885,16 +910,15 @@ export const ProfesorCatalogoEjerciciosSection: React.FC<
                 <h2 id="heading-editar-ejercicio">Editar Ejercicio</h2>
                 {ejercicioEditando.usadoEnPlanPublicado ? (
                   <p
-                    className="card-helper"
+                    className="modal-frozen-notice"
                     data-testid="aviso-congelamiento-edicion"
-                    style={{ marginTop: '0.35rem' }}
                   >
                     Este ejercicio ya fue publicado en al menos un plan: sus características
                     estructurales están congeladas y solo podés actualizar sus indicaciones o su
                     video demostrativo.
                   </p>
                 ) : (
-                  <p className="card-helper" style={{ marginTop: '0.35rem' }}>
+                  <p className="card-helper modal-header-helper">
                     Antes de su primera publicación en un plan podés modificar todas sus
                     características válidas. Dejá vacío el enlace de video si deseás quitarlo.
                   </p>

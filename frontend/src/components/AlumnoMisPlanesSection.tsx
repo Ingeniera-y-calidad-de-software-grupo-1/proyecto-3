@@ -409,12 +409,11 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
       {/* Banner de sesión en curso para retomarla directamente (MCA-06.4, MR-11) */}
       {sesionEnCurso && (
         <div
-          className="card confirm-banner"
-          style={{ marginBottom: '1.5rem', border: '2px solid #2563eb', background: '#eff6ff' }}
+          className="card confirm-banner confirm-banner-accent sesion-en-curso-banner"
           data-testid="sesion-en-curso-banner"
         >
-          <div>
-            <strong>
+          <div className="confirm-banner-body">
+            <strong className="confirm-banner-title">
               Tenés una sesión de entrenamiento en curso: {sesionEnCurso.nombreDia}
               {sesionEnCurso.semanaSeleccionada
                 ? ` • Semana ${sesionEnCurso.semanaSeleccionada}`
@@ -426,8 +425,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
             </p>
             {sesionEnCurso.planActualizadoDisponible && (
               <p
-                className="card-helper"
-                style={{ color: '#92400e', fontWeight: 600, marginTop: '0.35rem' }}
+                className="banner-plan-actualizado-aviso"
                 data-testid="banner-sesion-plan-actualizado"
               >
                 Tu profesor publicó la versión v
@@ -451,7 +449,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
       )}
 
       {/* Listado de planes publicados del alumno */}
-      <div className="card list-card" style={{ marginBottom: '1.5rem' }}>
+      <div className="card list-card">
         <div className="list-header">
           <h2>Planes publicados ({planes.length})</h2>
           <button
@@ -481,10 +479,17 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
             {planes.map((plan) => {
               const esAnterior = Boolean(plan.esVersionAnterior || plan.reemplazadoPorPlanId);
               const versionLabel = `v${plan.versionNumero ?? 1}`;
+              const claseEstado = esAnterior
+                ? 'plan-item-anterior'
+                : plan.condicionVigencia === 'VIGENTE'
+                  ? 'plan-item-vigente'
+                  : plan.condicionVigencia === 'FUTURO'
+                    ? 'plan-item-futuro'
+                    : 'plan-item-anterior';
               return (
                 <li
                   key={plan.id}
-                  className="profesor-item"
+                  className={`profesor-item plan-resumen-item ${claseEstado} ${planDetalle?.id === plan.id ? 'item-active' : ''}`}
                   data-testid={`alumno-plan-item-${plan.id}`}
                 >
                   <div className="profesor-info">
@@ -546,7 +551,6 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
       {planDetalle && !cargandoDetalle && (
         <div
           className="card form-stack"
-          style={{ marginBottom: '1.5rem' }}
           data-testid="alumno-plan-detalle"
         >
           <div className="list-header">
@@ -613,27 +617,22 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
           {/* Selector de semana cuando el plan es de modalidad CIRCUITO_SEMANAL */}
           {esCircuito && (
             <div
-              className="card"
-              style={{
-                background: '#f8fafc',
-                padding: '1rem',
-                border: '1px solid #cbd5e1',
-              }}
+              className="alumno-semana-selector"
               data-testid="semana-selector-container"
             >
-              <div className="list-header" style={{ marginBottom: '0.5rem' }}>
+              <div className="list-header alumno-semana-header">
                 <div>
-                  <strong style={{ fontSize: '0.95rem' }}>
+                  <strong className="alumno-semana-titulo">
                     Semana de prescripción a previsualizar: Semana {semanaSeleccionada} de{' '}
                     {planDetalle.semanas}
                   </strong>
-                  <p className="card-helper" style={{ margin: 0 }}>
+                  <p className="card-helper">
                     Las vueltas, repeticiones/tiempo y RIR objetivo se adaptan según la semana
                     seleccionada.
                   </p>
                 </div>
               </div>
-              <div className="form-actions" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div className="form-actions alumno-semana-buttons">
                 {Array.from({ length: planDetalle.semanas ?? 4 }, (_, i) => i + 1).map(
                   (sem: number) => (
                     <button
@@ -676,15 +675,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
 
                 {planEsVigente && sesionEnCurso && (
                   <div
-                    className="alert alert-info"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '0.75rem',
-                      flexWrap: 'wrap',
-                      marginBottom: '0.75rem',
-                    }}
+                    className="alert alert-info alert-row-between"
                     data-testid="selector-dias-sesion-abierta-aviso"
                   >
                     <div>
@@ -694,7 +685,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                           ? ` • Semana ${sesionEnCurso.semanaSeleccionada}`
                           : ''}
                       </strong>
-                      <p className="card-helper" style={{ margin: '0.15rem 0 0 0' }}>
+                      <p className="card-helper">
                         Para iniciar otro día, primero finalizá o cancelá la sesión abierta.
                       </p>
                     </div>
@@ -798,12 +789,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                                 <span>{dia.ocurrencias.length} ejercicio(s)</span>
                                 {cantCalentamiento > 0 && (
                                   <span
-                                    className="status-pill"
-                                    style={{
-                                      background: '#fffbeb',
-                                      color: '#92400e',
-                                      border: '1px solid #fde68a',
-                                    }}
+                                    className="status-pill pill-warmup"
                                     data-testid={`selector-dia-calentamiento-${dia.orden}`}
                                   >
                                     + {cantCalentamiento} de calentamiento
@@ -1026,7 +1012,13 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                       {estadoDiasPlan.sesiones.map((s: VistaResumenSesionDto) => (
                         <li
                           key={s.id}
-                          className="profesor-item"
+                          className={`profesor-item sesion-list-item ${
+                            s.estado === 'FINALIZADA'
+                              ? 'sesion-item-finalizada'
+                              : s.estado === 'EN_CURSO'
+                                ? 'sesion-item-en-curso'
+                                : 'sesion-item-cancelada'
+                          }`}
                           data-testid={`alumno-sesion-item-${s.id}`}
                         >
                           <div className="profesor-info">
@@ -1085,7 +1077,13 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                       {historialSesiones.items.map((s: VistaResumenSesionDto) => (
                         <li
                           key={s.id}
-                          className="profesor-item"
+                          className={`profesor-item sesion-list-item ${
+                            s.estado === 'FINALIZADA'
+                              ? 'sesion-item-finalizada'
+                              : s.estado === 'EN_CURSO'
+                                ? 'sesion-item-en-curso'
+                                : 'sesion-item-cancelada'
+                          }`}
                           data-testid={`alumno-sesion-item-${s.id}`}
                         >
                           <div className="profesor-info">
@@ -1632,11 +1630,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
 
                                   {detalleAbierto && (
                                     <div
-                                      className="card form-stack"
-                                      style={{
-                                        background: 'var(--surface-elevated)',
-                                        border: '1px solid rgba(255, 255, 255, 0.12)',
-                                      }}
+                                      className="alumno-detalle-ejercicio-box form-stack"
                                       data-testid={`alumno-detalle-ejercicio-${diaAmpliadoActual.orden}-${oc.orden}`}
                                     >
                                       <div className="account-summary">
@@ -1707,15 +1701,13 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
 
                                           {reproduciendoVideo && (
                                             <div
-                                              style={{ marginTop: '0.75rem' }}
+                                              className="video-embed-container modal-video-wrapper"
                                               data-testid={`alumno-iframe-video-${diaAmpliadoActual.orden}-${oc.orden}`}
                                             >
                                               <iframe
                                                 title={`Video demostrativo de ${oc.nombreEjercicio}`}
                                                 src={oc.videoUrlEmbed}
-                                                width="100%"
-                                                height="315"
-                                                style={{ border: 0, borderRadius: '8px' }}
+                                                className="video-embed-iframe"
                                                 allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
                                                 allowFullScreen
                                               />
@@ -1844,15 +1836,13 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
 
                                 {reproduciendoVideo && (
                                   <div
-                                    style={{ marginTop: '0.75rem' }}
+                                    className="video-embed-container modal-video-wrapper"
                                     data-testid={`alumno-iframe-video-${diaAmpliadoActual.orden}-${oc.orden}`}
                                   >
                                     <iframe
                                       title={`Video demostrativo de ${oc.nombreEjercicio}`}
                                       src={oc.videoUrlEmbed}
-                                      width="100%"
-                                      height="315"
-                                      style={{ border: 0, borderRadius: '8px' }}
+                                      className="video-embed-iframe"
                                       allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
                                       allowFullScreen
                                     />

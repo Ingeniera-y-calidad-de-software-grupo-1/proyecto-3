@@ -223,15 +223,7 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
           onClick={onVolver}
           testId="btn-volver-mis-alumnos"
         />
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '0.75rem',
-          }}
-        >
+        <div className="list-header">
           <div>
             <div className="badge-system">Profesor • Seguimiento de Alumno</div>
             <h1 id="titulo-seguimiento-alumno">Evolución de {alumno.nombre}</h1>
@@ -249,15 +241,7 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
       )}
 
       {/* Selector de subpestaña */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '0.5rem',
-          marginBottom: '1.5rem',
-          borderBottom: '1px solid #e2e8f0',
-          paddingBottom: '0.5rem',
-        }}
-      >
+      <div className="subtabs-bar">
         <button
           type="button"
           className={`btn ${subpestaña === 'peso' ? 'btn-primary' : 'btn-outline'} btn-sm`}
@@ -289,14 +273,11 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
 
       {/* VISTA 1: PESO CORPORAL (SOLO LECTURA) */}
       {subpestaña === 'peso' && (
-        <div>
-          <div className="card" style={{ marginBottom: '1.5rem' }}>
+        <div className="form-stack">
+          <div className="card form-stack">
             <h2>Filtro de fechas</h2>
-            <form
-              onSubmit={aplicarFiltroPeso}
-              style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'flex-end' }}
-            >
-              <div className="form-field" style={{ margin: 0 }}>
+            <form onSubmit={aplicarFiltroPeso} className="seguimiento-filter-row">
+              <div className="form-field seguimiento-date-field">
                 <label htmlFor="prof-filtro-inicio-peso">Desde</label>
                 <input
                   id="prof-filtro-inicio-peso"
@@ -305,7 +286,7 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
                   onChange={(e) => setFiltroInicioPeso(e.target.value)}
                 />
               </div>
-              <div className="form-field" style={{ margin: 0 }}>
+              <div className="form-field seguimiento-date-field">
                 <label htmlFor="prof-filtro-fin-peso">Hasta</label>
                 <input
                   id="prof-filtro-fin-peso"
@@ -319,74 +300,93 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
               </button>
             </form>
             {errorFiltroPeso && (
-              <div className="alert alert-error" style={{ marginTop: '0.5rem' }}>
-                {errorFiltroPeso}
-              </div>
+              <div className="alert alert-error">{errorFiltroPeso}</div>
             )}
           </div>
 
-          <div className="card" style={{ marginBottom: '1.5rem' }}>
+          <div className="card form-stack">
             <h2>Evolución de peso corporal</h2>
             {cargandoMediciones ? (
-              <p className="status-loading">Cargando mediciones...</p>
+              <p className="empty-state">Cargando mediciones...</p>
             ) : medicionesOrdenadas.length === 0 ? (
               <div className="alert alert-info">
                 Sin registros de peso corporal registrados por el alumno.
               </div>
             ) : medicionesOrdenadas.length === 1 ? (
-              <div style={{ textAlign: 'center', padding: '1.5rem' }}>
+              <div className="single-point-card">
                 <strong>Un único registro disponible:</strong> {medicionesOrdenadas[0].fecha} —{' '}
                 {medicionesOrdenadas[0].pesoTexto}
               </div>
             ) : datosGraficoPeso ? (
-              <div style={{ overflowX: 'auto', padding: '0.5rem 0' }}>
+              <div className="svg-chart-container">
                 <svg
                   viewBox="0 0 600 240"
-                  style={{ width: '100%', maxHeight: '260px' }}
+                  className="svg-chart"
                   role="img"
                   aria-label="Gráfico de peso"
                 >
-                  <line x1="50" y1="20" x2="570" y2="20" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="50" y1="110" x2="570" y2="110" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="50" y1="200" x2="570" y2="200" stroke="#cbd5e1" />
-                  <text x="40" y="25" textAnchor="end" fontSize="11" fill="#64748b">
+                  <defs>
+                    <linearGradient id="profPesoAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#2563eb" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="#2563eb" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
+                  <line x1="56" y1="20" x2="572" y2="20" stroke="#e2e8f0" strokeDasharray="3 3" />
+                  <line x1="56" y1="110" x2="572" y2="110" stroke="#e2e8f0" strokeDasharray="3 3" />
+                  <line x1="56" y1="200" x2="572" y2="200" stroke="#cbd5e1" />
+                  <text x="48" y="24" textAnchor="end" fontSize="11" fill="#64748b">
                     {datosGraficoPeso.yMax.toFixed(1)} kg
                   </text>
-                  <text x="40" y="205" textAnchor="end" fontSize="11" fill="#64748b">
+                  <text x="48" y="114" textAnchor="end" fontSize="11" fill="#94a3b8">
+                    {((datosGraficoPeso.yMax + datosGraficoPeso.yMin) / 2).toFixed(1)} kg
+                  </text>
+                  <text x="48" y="204" textAnchor="end" fontSize="11" fill="#64748b">
                     {datosGraficoPeso.yMin.toFixed(1)} kg
                   </text>
                   {(() => {
                     const total = medicionesOrdenadas.length;
-                    const anchoUtil = 520;
+                    const anchoUtil = 516;
                     const altoUtil = 180;
                     const rangoY = datosGraficoPeso.yMax - datosGraficoPeso.yMin || 1;
                     const puntosCoord = medicionesOrdenadas.map((m, idx) => ({
-                      x: 50 + (idx / (total - 1)) * anchoUtil,
+                      x: 56 + (idx / (total - 1)) * anchoUtil,
                       y: 200 - ((m.pesoKg - datosGraficoPeso.yMin) / rangoY) * altoUtil,
                       m,
                     }));
                     const polylineStr = puntosCoord.map((p) => `${p.x},${p.y}`).join(' ');
+                    const areaStr = `56,200 ${polylineStr} ${puntosCoord[puntosCoord.length - 1].x},200`;
                     return (
                       <>
+                        <polygon points={areaStr} fill="url(#profPesoAreaGrad)" />
                         <polyline
                           fill="none"
                           stroke="#2563eb"
                           strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
                           points={polylineStr}
                         />
                         {puntosCoord.map((p) => (
                           <g key={p.m.id}>
-                            <circle cx={p.x} cy={p.y} r="4" fill="#2563eb" />
+                            <circle
+                              cx={p.x}
+                              cy={p.y}
+                              r="4.5"
+                              fill="#2563eb"
+                              stroke="#ffffff"
+                              strokeWidth="2"
+                            />
                             <text
                               x={p.x}
-                              y={p.y - 7}
+                              y={p.y - 9}
                               textAnchor="middle"
                               fontSize="10"
-                              fill="#1e293b"
+                              fontWeight="600"
+                              fill="#0f172a"
                             >
                               {p.m.pesoKg.toFixed(2)}
                             </text>
-                            <text x={p.x} y="218" textAnchor="middle" fontSize="10" fill="#64748b">
+                            <text x={p.x} y="220" textAnchor="middle" fontSize="10" fill="#64748b">
                               {(p.m.fecha || '').slice(5)}
                             </text>
                           </g>
@@ -399,13 +399,13 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
             ) : null}
           </div>
 
-          <div className="card">
+          <div className="card form-stack">
             <h2>Historial de registros</h2>
             {medicionesOrdenadas.length === 0 ? (
               <p className="card-helper">El alumno no tiene mediciones registradas.</p>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table className="data-table" style={{ width: '100%' }}>
+              <div className="data-table-wrapper">
+                <table className="data-table">
                   <thead>
                     <tr>
                       <th scope="col">Fecha</th>
@@ -431,19 +431,20 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
 
       {/* VISTA 2: EVOLUCIÓN DE CARGAS */}
       {subpestaña === 'cargas' && (
-        <div>
-          <div className="card" style={{ marginBottom: '1.5rem' }}>
+        <div className="form-stack">
+          <div className="card form-stack">
             <h2>Seleccionar ejercicio</h2>
             {cargandoEjercicios ? (
-              <p className="status-loading">Cargando ejercicios...</p>
+              <p className="empty-state">Cargando ejercicios...</p>
             ) : ejercicios.length === 0 ? (
               <div className="alert alert-info">No hay ejercicios registrados en el catálogo.</div>
             ) : (
-              <form onSubmit={aplicarFiltroCargas}>
+              <form onSubmit={aplicarFiltroCargas} className="form-stack">
                 <div className="form-field">
                   <label htmlFor="prof-selector-ejercicio">Ejercicio</label>
                   <select
                     id="prof-selector-ejercicio"
+                    className="select-input"
                     value={ejercicioSeleccionadoId}
                     onChange={(e) => setEjercicioSeleccionadoId(e.target.value)}
                   >
@@ -458,16 +459,8 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
                   </select>
                 </div>
 
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '0.75rem',
-                    alignItems: 'flex-end',
-                    marginTop: '1rem',
-                  }}
-                >
-                  <div className="form-field" style={{ margin: 0 }}>
+                <div className="seguimiento-filter-row">
+                  <div className="form-field seguimiento-date-field">
                     <label htmlFor="prof-filtro-inicio-cargas">Desde</label>
                     <input
                       id="prof-filtro-inicio-cargas"
@@ -476,7 +469,7 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
                       onChange={(e) => setFiltroInicioCargas(e.target.value)}
                     />
                   </div>
-                  <div className="form-field" style={{ margin: 0 }}>
+                  <div className="form-field seguimiento-date-field">
                     <label htmlFor="prof-filtro-fin-cargas">Hasta</label>
                     <input
                       id="prof-filtro-fin-cargas"
@@ -490,9 +483,7 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
                   </button>
                 </div>
                 {errorFiltroCargas && (
-                  <div className="alert alert-error" style={{ marginTop: '0.5rem' }}>
-                    {errorFiltroCargas}
-                  </div>
+                  <div className="alert alert-error">{errorFiltroCargas}</div>
                 )}
               </form>
             )}
@@ -500,23 +491,20 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
 
           {cargandoCargas ? (
             <div className="card">
-              <p className="status-loading">Consultando cargas...</p>
+              <p className="empty-state">Consultando cargas...</p>
             </div>
           ) : resultadoCargas ? (
-            <div className="card">
-              <h2>{resultadoCargas.nombreEjercicio}</h2>
-              <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-                <span className="badge-system">
-                  {formatearConvencion(resultadoCargas.convencionCarga)}
-                </span>
-                {resultadoCargas.admiteCarga && (
-                  <span
-                    className="badge-system"
-                    style={{ backgroundColor: '#e0f2fe', color: '#0369a1' }}
-                  >
-                    Unidad: kg
+            <div className="card form-stack">
+              <div className="card-heading-group">
+                <h2>{resultadoCargas.nombreEjercicio}</h2>
+                <div className="seguimiento-badges-row">
+                  <span className="badge-system badge-system-inline">
+                    {formatearConvencion(resultadoCargas.convencionCarga)}
                   </span>
-                )}
+                  {resultadoCargas.admiteCarga && (
+                    <span className="status-pill pill-info">Unidad: kg</span>
+                  )}
+                </div>
               </div>
 
               {resultadoCargas.estado === 'NO_APLICA' && (
@@ -533,14 +521,7 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
               )}
 
               {resultadoCargas.estado === 'UN_PUNTO' && resultadoCargas.puntos.length === 1 && (
-                <div
-                  style={{
-                    padding: '1rem',
-                    textAlign: 'center',
-                    backgroundColor: '#f8fafc',
-                    borderRadius: '6px',
-                  }}
-                >
+                <div className="single-point-card">
                   Un único punto registrado:{' '}
                   <strong>{resultadoCargas.puntos[0].cargaMaximaKg.toFixed(2)} kg</strong> (
                   {resultadoCargas.puntos[0].fecha} - {resultadoCargas.puntos[0].nombreDia})
@@ -548,72 +529,93 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
               )}
 
               {resultadoCargas.estado === 'HISTORIAL' && datosGraficoCargas && (
-                <div>
-                  <div style={{ overflowX: 'auto', padding: '0.5rem 0' }}>
+                <div className="form-stack">
+                  <div className="svg-chart-container">
                     <svg
                       viewBox="0 0 600 240"
-                      style={{ width: '100%', maxHeight: '260px' }}
+                      className="svg-chart"
                       role="img"
                       aria-label="Gráfico de cargas"
                     >
+                      <defs>
+                        <linearGradient id="profCargasAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#059669" stopOpacity="0.22" />
+                          <stop offset="100%" stopColor="#059669" stopOpacity="0.01" />
+                        </linearGradient>
+                      </defs>
                       <line
-                        x1="50"
+                        x1="56"
                         y1="20"
-                        x2="570"
+                        x2="572"
                         y2="20"
                         stroke="#e2e8f0"
                         strokeDasharray="3 3"
                       />
                       <line
-                        x1="50"
+                        x1="56"
                         y1="110"
-                        x2="570"
+                        x2="572"
                         y2="110"
                         stroke="#e2e8f0"
                         strokeDasharray="3 3"
                       />
-                      <line x1="50" y1="200" x2="570" y2="200" stroke="#cbd5e1" />
-                      <text x="40" y="25" textAnchor="end" fontSize="11" fill="#64748b">
+                      <line x1="56" y1="200" x2="572" y2="200" stroke="#cbd5e1" />
+                      <text x="48" y="24" textAnchor="end" fontSize="11" fill="#64748b">
                         {datosGraficoCargas.yMax.toFixed(1)} kg
                       </text>
-                      <text x="40" y="205" textAnchor="end" fontSize="11" fill="#64748b">
+                      <text x="48" y="114" textAnchor="end" fontSize="11" fill="#94a3b8">
+                        {((datosGraficoCargas.yMax + datosGraficoCargas.yMin) / 2).toFixed(1)} kg
+                      </text>
+                      <text x="48" y="204" textAnchor="end" fontSize="11" fill="#64748b">
                         {datosGraficoCargas.yMin.toFixed(1)} kg
                       </text>
                       {(() => {
                         const total = resultadoCargas.puntos.length;
-                        const anchoUtil = 520;
+                        const anchoUtil = 516;
                         const altoUtil = 180;
                         const rangoY = datosGraficoCargas.yMax - datosGraficoCargas.yMin || 1;
                         const puntosCoord = resultadoCargas.puntos.map((p, idx) => ({
-                          x: 50 + (idx / (total - 1)) * anchoUtil,
+                          x: 56 + (idx / (total - 1)) * anchoUtil,
                           y:
                             200 - ((p.cargaMaximaKg - datosGraficoCargas.yMin) / rangoY) * altoUtil,
                           p,
                         }));
                         const polylineStr = puntosCoord.map((c) => `${c.x},${c.y}`).join(' ');
+                        const areaStr = `56,200 ${polylineStr} ${puntosCoord[puntosCoord.length - 1].x},200`;
                         return (
                           <>
+                            <polygon points={areaStr} fill="url(#profCargasAreaGrad)" />
                             <polyline
                               fill="none"
                               stroke="#059669"
                               strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
                               points={polylineStr}
                             />
                             {puntosCoord.map((c) => (
                               <g key={c.p.sesionId}>
-                                <circle cx={c.x} cy={c.y} r="4.5" fill="#059669" />
+                                <circle
+                                  cx={c.x}
+                                  cy={c.y}
+                                  r="4.5"
+                                  fill="#059669"
+                                  stroke="#ffffff"
+                                  strokeWidth="2"
+                                />
                                 <text
                                   x={c.x}
-                                  y={c.y - 7}
+                                  y={c.y - 9}
                                   textAnchor="middle"
                                   fontSize="10"
-                                  fill="#1e293b"
+                                  fontWeight="600"
+                                  fill="#0f172a"
                                 >
                                   {c.p.cargaMaximaKg.toFixed(2)}
                                 </text>
                                 <text
                                   x={c.x}
-                                  y="218"
+                                  y="220"
                                   textAnchor="middle"
                                   fontSize="10"
                                   fill="#64748b"
@@ -628,8 +630,8 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
                     </svg>
                   </div>
 
-                  <div style={{ marginTop: '1rem', overflowX: 'auto' }}>
-                    <table className="data-table" style={{ width: '100%' }}>
+                  <div className="data-table-wrapper">
+                    <table className="data-table">
                       <thead>
                         <tr>
                           <th>Fecha y hora</th>
@@ -683,43 +685,32 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
                 const alertaUltimo = ultimo ? formatearNivelAlerta(ultimo.nivelAlerta) : null;
 
                 return (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                      gap: '1rem',
-                      marginBottom: '1rem',
-                    }}
-                  >
-                    <div className="card" style={{ padding: '1rem' }}>
-                      <span className="card-helper">Total de entrenamientos monitoreados</span>
-                      <h3 style={{ margin: '0.25rem 0 0 0', color: '#1e293b' }}>
-                        {sesionesWellness.length} registro(s)
-                      </h3>
+                  <div className="wellness-kpi-grid">
+                    <div className="kpi-card">
+                      <span className="kpi-label">Total de entrenamientos monitoreados</span>
+                      <strong className="kpi-value">{sesionesWellness.length} registro(s)</strong>
                     </div>
 
-                    <div className="card" style={{ padding: '1rem' }}>
-                      <span className="card-helper">Promedio histórico de bienestar</span>
-                      <h3 style={{ margin: '0.25rem 0 0 0', color: '#1e293b' }}>
-                        {promedioTotal.toFixed(2)} / 5.00
-                      </h3>
+                    <div className="kpi-card kpi-card-info">
+                      <span className="kpi-label">Promedio histórico de bienestar</span>
+                      <strong className="kpi-value">{promedioTotal.toFixed(2)} / 5.00</strong>
                     </div>
 
                     {alertaUltimo && ultimo && (
                       <div
-                        className="card"
+                        className="kpi-card"
                         style={{
-                          padding: '1rem',
                           backgroundColor: alertaUltimo.bgColor,
                           borderColor: alertaUltimo.color,
+                          borderLeftColor: alertaUltimo.color,
                         }}
                       >
-                        <span className="card-helper">
+                        <span className="kpi-label">
                           Último estado ({ultimo.promedio.toFixed(2)} / 5)
                         </span>
-                        <h3 style={{ margin: '0.25rem 0 0 0', color: alertaUltimo.color }}>
+                        <strong className="kpi-value" style={{ color: alertaUltimo.color }}>
                           {alertaUltimo.icono} {alertaUltimo.etiqueta}
-                        </h3>
+                        </strong>
                       </div>
                     )}
                   </div>
@@ -727,80 +718,78 @@ export const ProfesorSeguimientoAlumnoSection: React.FC<ProfesorSeguimientoAlumn
               })()}
 
               {/* Tabla detallada de encuestas Wellness */}
-              <div className="card" style={{ overflowX: 'auto' }}>
-                <h3>Historial de Monitoreo Wellness</h3>
-                <p className="card-helper">
-                  Resultados del cuestionario de 5 dimensiones completado por el alumno antes de
-                  cada entrenamiento.
-                </p>
+              <div className="card form-stack">
+                <div className="card-heading-group">
+                  <h3>Historial de Monitoreo Wellness</h3>
+                  <p className="card-helper">
+                    Resultados del cuestionario de 5 dimensiones completado por el alumno antes de
+                    cada entrenamiento.
+                  </p>
+                </div>
 
-                <table
-                  className="data-table"
-                  style={{ width: '100%' }}
-                  data-testid="tabla-wellness-profesor"
-                >
-                  <thead>
-                    <tr>
-                      <th>Fecha</th>
-                      <th>Sesión</th>
-                      <th>Fatiga</th>
-                      <th>Sueño</th>
-                      <th>Dolor</th>
-                      <th>Estrés</th>
-                      <th>Ánimo</th>
-                      <th>Promedio</th>
-                      <th>Semáforo</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sesionesWellness.map((s) => {
-                      const w = s.wellness!;
-                      const alerta = formatearNivelAlerta(w.nivelAlerta);
-                      return (
-                        <tr key={s.id} data-testid={`fila-wellness-${s.id}`}>
-                          <td>{new Date(w.registradaEn).toLocaleString('es-AR')}</td>
-                          <td>
-                            <strong>{s.nombreDia}</strong>
-                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                              {s.nombrePlan}
-                            </div>
-                          </td>
-                          <td title={w.fatigaTexto}>
-                            <strong>{w.fatiga}</strong> ({w.fatigaTexto})
-                          </td>
-                          <td title={w.calidadSuenoTexto}>
-                            <strong>{w.calidadSueno}</strong> ({w.calidadSuenoTexto})
-                          </td>
-                          <td title={w.dolorMuscularTexto}>
-                            <strong>{w.dolorMuscular}</strong> ({w.dolorMuscularTexto})
-                          </td>
-                          <td title={w.nivelEstresTexto}>
-                            <strong>{w.nivelEstres}</strong> ({w.nivelEstresTexto})
-                          </td>
-                          <td title={w.estadoAnimicoTexto}>
-                            <strong>{w.estadoAnimico}</strong> ({w.estadoAnimicoTexto})
-                          </td>
-                          <td>
-                            <strong>{w.promedio.toFixed(2)}</strong> / 5
-                          </td>
-                          <td>
-                            <span
-                              className="status-pill"
-                              style={{
-                                backgroundColor: alerta.bgColor,
-                                color: alerta.color,
-                                border: `1px solid ${alerta.color}`,
-                                fontWeight: 700,
-                              }}
-                            >
-                              {alerta.icono} {w.nivelAlerta}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <div className="data-table-wrapper">
+                  <table className="data-table data-table-wide" data-testid="tabla-wellness-profesor">
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Sesión</th>
+                        <th>Fatiga</th>
+                        <th>Sueño</th>
+                        <th>Dolor</th>
+                        <th>Estrés</th>
+                        <th>Ánimo</th>
+                        <th>Promedio</th>
+                        <th>Semáforo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sesionesWellness.map((s) => {
+                        const w = s.wellness!;
+                        const alerta = formatearNivelAlerta(w.nivelAlerta);
+                        return (
+                          <tr key={s.id} data-testid={`fila-wellness-${s.id}`}>
+                            <td>{new Date(w.registradaEn).toLocaleString('es-AR')}</td>
+                            <td>
+                              <strong>{s.nombreDia}</strong>
+                              <div className="table-subtext">{s.nombrePlan}</div>
+                            </td>
+                            <td title={w.fatigaTexto}>
+                              <strong>{w.fatiga}</strong> ({w.fatigaTexto})
+                            </td>
+                            <td title={w.calidadSuenoTexto}>
+                              <strong>{w.calidadSueno}</strong> ({w.calidadSuenoTexto})
+                            </td>
+                            <td title={w.dolorMuscularTexto}>
+                              <strong>{w.dolorMuscular}</strong> ({w.dolorMuscularTexto})
+                            </td>
+                            <td title={w.nivelEstresTexto}>
+                              <strong>{w.nivelEstres}</strong> ({w.nivelEstresTexto})
+                            </td>
+                            <td title={w.estadoAnimicoTexto}>
+                              <strong>{w.estadoAnimico}</strong> ({w.estadoAnimicoTexto})
+                            </td>
+                            <td>
+                              <strong>{w.promedio.toFixed(2)}</strong> / 5
+                            </td>
+                            <td>
+                              <span
+                                className="status-pill"
+                                style={{
+                                  backgroundColor: alerta.bgColor,
+                                  color: alerta.color,
+                                  border: `1px solid ${alerta.color}`,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                {alerta.icono} {w.nivelAlerta}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}

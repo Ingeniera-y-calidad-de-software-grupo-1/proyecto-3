@@ -157,17 +157,20 @@ export const EncuestaWellnessFormulario: React.FC<EncuestaWellnessFormularioProp
       className="card form-stack wellness-card"
       data-testid="seccion-encuesta-wellness"
     >
-      <div className="list-header" style={{ marginBottom: '0.25rem' }}>
+      <div className="list-header wellness-card-header">
         <div>
           <span className="badge-system">
             Cuestionario Pre-Entrenamiento • McLean et al. (2010)
           </span>
           <h3 className="wellness-card-title">Encuesta de Bienestar (Wellness)</h3>
-          <p className="card-helper" style={{ margin: 0 }}>
+          <p className="card-helper">
             Evalúa tu estado antes de iniciar el entrenamiento. La escala va de{' '}
             <strong>5 (Muy bien)</strong> a <strong>1 (Crítico)</strong>.
           </p>
         </div>
+        <span className={`status-pill ${estaCompleta ? 'pill-active' : 'pill-info'}`}>
+          {totalRespondidas} / 5 respondidas
+        </span>
       </div>
 
       {errorValidacion && (
@@ -260,7 +263,7 @@ export const EncuestaWellnessFormulario: React.FC<EncuestaWellnessFormularioProp
         </div>
       )}
 
-      <div className="form-actions" style={{ marginTop: '0.25rem' }}>
+      <div className="form-actions wellness-form-actions">
         {onCancelar && (
           <button
             type="button"
@@ -339,29 +342,25 @@ export const EncuestaWellnessResumen: React.FC<EncuestaWellnessResumenProps> = (
       <div className="wellness-resumen-header">
         <div>
           <span className="badge-system">Monitoreo Wellness • McLean et al. (2010)</span>
-          <h4 style={{ margin: '0.2rem 0', color: '#0f172a' }}>{titulo}</h4>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+          <h4 className="wellness-resumen-title">{titulo}</h4>
+          <span className="wellness-resumen-fecha">
             Registrada: {new Date(wellness.registradaEn).toLocaleString('es-AR')}
           </span>
         </div>
 
         <div
+          className="wellness-resumen-badge"
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
             backgroundColor: alertaInfo.bgColor,
-            padding: '0.45rem 0.85rem',
-            borderRadius: '0.5rem',
             border: `1px solid ${alertaInfo.color}`,
           }}
         >
-          <span style={{ fontSize: '1.1rem' }}>{alertaInfo.icono}</span>
+          <span className="wellness-resumen-badge-icon">{alertaInfo.icono}</span>
           <div>
-            <div style={{ fontWeight: 800, color: alertaInfo.color, fontSize: '0.95rem' }}>
+            <div className="wellness-resumen-badge-score" style={{ color: alertaInfo.color }}>
               Promedio: {wellness.promedio.toFixed(2)} / 5.00
             </div>
-            <div style={{ fontSize: '0.78rem', color: '#334155', fontWeight: 500 }}>
+            <div className="wellness-resumen-badge-meta">
               Total: {wellness.puntajeTotal} / 25 • {alertaInfo.etiqueta}
             </div>
           </div>

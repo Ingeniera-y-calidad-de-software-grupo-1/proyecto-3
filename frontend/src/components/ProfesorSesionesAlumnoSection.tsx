@@ -333,8 +333,8 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
         style={estilosCardEjercicioProfesor(ej.percepcion)}
         data-testid={`profesor-sesion-ejercicio-${ej.orden}`}
       >
-        <div className="list-header" style={{ marginBottom: 0 }}>
-          <div>
+        <div className="list-header sesion-ej-header">
+          <div className="sesion-ej-main">
             <div className="profesor-title-row">
               <span className="profesor-name">
                 #{ej.orden} • {ej.nombreEjercicio}
@@ -348,12 +348,7 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
               )}
               {requiereRevision && (
                 <span
-                  className="status-pill"
-                  style={
-                    ej.percepcion === 'NO_COMPLETADO'
-                      ? { background: '#fee2e2', color: '#991b1b', border: '1px solid #f87171' }
-                      : { background: '#fef3c7', color: '#92400e', border: '1px solid #f59e0b' }
-                  }
+                  className={`status-pill ${ej.percepcion === 'NO_COMPLETADO' ? 'pill-alerta-roja' : 'pill-alerta-amarilla'}`}
                   data-testid={`profesor-destacar-ejercicio-${ej.orden}`}
                 >
                   {ej.percepcion === 'NO_COMPLETADO'
@@ -362,7 +357,7 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                 </span>
               )}
             </div>
-            <p className="card-helper" style={{ marginTop: '0.25rem' }}>
+            <p className="card-helper sesion-ej-meta">
               <strong>Prescripción:</strong> {ej.cantidadSeries}{' '}
               {sesionDetalle?.modalidad === 'CIRCUITO_SEMANAL' ? 'vueltas' : 'series'} ×{' '}
               {ej.modalidad === 'REPETICIONES'
@@ -375,17 +370,17 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                   : `Sin definir (${formatearConvencionCarga(ej.admiteCarga, ej.convencionCarga)})`
                 : 'Sin carga externa'}
             </p>
-            <p className="card-helper" style={{ marginTop: '0.2rem' }}>
+            <p className="card-helper sesion-ej-meta-sm">
               <strong>Valoración final registrada:</strong> {formatearPercepcion(ej.percepcion)}
             </p>
           </div>
           {sesionDetalle?.estado === 'EN_CURSO' ? (
-            <span className="status-pill" style={estilosBadgeSemaforo(null)}>
+            <span className="status-pill sesion-semaforo-pill" style={estilosBadgeSemaforo(null)}>
               ⚪ Pendiente de cierre
             </span>
           ) : (
             <span
-              className="status-pill"
+              className="status-pill sesion-semaforo-pill"
               style={estilosBadgeSemaforo(ej.semaforo.color)}
               data-testid={`profesor-semaforo-badge-ej-${ej.orden}`}
             >
@@ -395,8 +390,7 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
         </div>
         {sesionDetalle?.estado !== 'EN_CURSO' && ej.semaforo.explicacion && (
           <p
-            className="card-helper"
-            style={{ margin: 0 }}
+            className="sesion-semaforo-explicacion"
             data-testid={`profesor-semaforo-explicacion-ej-${ej.orden}`}
           >
             <strong>Semáforo de rendimiento:</strong> {ej.semaforo.explicacion}
@@ -473,7 +467,7 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                 onClick={() => setSesionDetalle(null)}
                 testId="profesor-volver-listado-sesiones-btn"
               />
-              <div className="badge-system" style={{ marginTop: '0.5rem' }}>
+              <div className="badge-system detail-section-badge">
                 Detalle de Sesión • {sesionDetalle.nombrePlan} (v{sesionDetalle.versionPlan})
                 {sesionDetalle.modalidad === 'CIRCUITO_SEMANAL' && sesionDetalle.semanaSeleccionada
                   ? ` • Semana ${sesionDetalle.semanaSeleccionada}`
@@ -511,8 +505,7 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
             />
           ) : (
             <div
-              className="card"
-              style={{ background: '#f8fafc', border: '1px solid #cbd5e1', padding: '0.85rem 1rem' }}
+              className="wellness-empty-box"
               data-testid="profesor-sesion-wellness-sin-registro"
             >
               <strong>A. Encuesta Wellness del Alumno:</strong>{' '}
@@ -556,12 +549,12 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
           {/* Calentamiento separado (sin exigir valoraciones) */}
           {(sesionDetalle.calentamiento?.length ?? 0) > 0 && (
             <div className="plan-warmup-box" data-testid="profesor-sesion-calentamiento">
-              <strong style={{ color: '#92400e' }}>
+              <strong className="plan-warmup-title">
                 Calentamiento ({sesionDetalle.calentamiento!.length} ejercicio(s) — solo referencia)
               </strong>
-              <ul className="profesor-list" style={{ marginTop: '0.5rem' }}>
+              <ul className="profesor-list sesion-warmup-list">
                 {sesionDetalle.calentamiento!.map((cal) => (
-                  <li key={cal.id} className="profesor-item" style={{ background: '#ffffff' }}>
+                  <li key={cal.id} className="profesor-item sesion-warmup-item">
                     <div className="profesor-info">
                       <span className="profesor-name">
                         {cal.orden}. {cal.nombreEjercicio}
@@ -597,7 +590,7 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                       className="form-stack"
                       data-testid={`profesor-sesion-bloque-${bloque}`}
                     >
-                      <h3 style={{ margin: '0.25rem 0', fontSize: '1rem' }}>
+                      <h3 className="sesion-bloque-header">
                         Estructura {bloque} ({ejsBloque.length} ejercicio(s))
                       </h3>
                       {ejsBloque.map(renderTarjetaEjercicio)}
@@ -617,23 +610,21 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
           {planesPublicados.length > 0 && (
             <div
               className="card form-stack"
-              style={{ marginBottom: '1.5rem' }}
               data-testid="profesor-seguimiento-resumen"
             >
-              <div className="list-header" style={{ marginBottom: '0.25rem' }}>
-                <div>
-                  <h2 style={{ margin: 0 }}>Resumen por plan y semana</h2>
-                  <p className="card-helper" style={{ margin: '0.2rem 0 0 0' }}>
-                    Progreso derivado directamente de las sesiones registradas por el alumno.
-                  </p>
-                </div>
+              <div className="card-heading-group">
+                <h2>Resumen por plan y semana</h2>
+                <p className="card-helper">
+                  Progreso derivado directamente de las sesiones registradas por el alumno.
+                </p>
               </div>
 
-              <div className="form-actions" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
-                <div className="form-field" style={{ minWidth: '260px', flex: '1 1 280px', margin: 0 }}>
+              <div className="seguimiento-plan-controls">
+                <div className="form-field seguimiento-plan-select-field">
                   <label htmlFor="select-plan-seguimiento">Plan y versión</label>
                   <select
                     id="select-plan-seguimiento"
+                    className="select-input"
                     value={planSeleccionadoId}
                     onChange={(e) => {
                       setPlanSeleccionadoId(e.target.value);
@@ -663,9 +654,9 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                 </div>
 
                 {esPlanCircuito && planSeleccionado && (
-                  <div className="form-field" style={{ margin: 0 }}>
+                  <div className="form-field seguimiento-semanas-field">
                     <label>Semana del plan</label>
-                    <div className="form-actions" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <div className="form-actions seguimiento-semanas-buttons">
                       {Array.from({ length: planSeleccionado.semanas ?? 4 }, (_, i) => i + 1).map(
                         (sem) => (
                           <button
@@ -709,19 +700,36 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
               {seguimientoPlan && !cargandoSeguimiento && (
                 <>
                   <div
-                    className="account-summary"
-                    style={{ background: '#f8fafc' }}
+                    className="account-summary seguimiento-progreso-box"
                     data-testid="profesor-progreso-semana"
                   >
                     <div className="summary-row">
                       <span className="summary-label">Progreso de entrenamientos:</span>
-                      <span className="summary-value" style={{ fontWeight: 700 }}>
+                      <span className="summary-value seguimiento-progreso-valor">
                         {seguimientoPlan.semana !== null
                           ? `Semana ${seguimientoPlan.semana}: ${seguimientoPlan.diasRealizados} de ${seguimientoPlan.diasTotales} días realizados`
                           : `Plan individual: ${seguimientoPlan.diasRealizados} de ${seguimientoPlan.diasTotales} días realizados`}
                       </span>
                     </div>
-                    <p className="card-helper" style={{ margin: '0.25rem 0 0 0' }}>
+                    <div className="progress-track" aria-hidden="true">
+                      <div
+                        className="progress-fill"
+                        style={{
+                          width: `${
+                            seguimientoPlan.diasTotales > 0
+                              ? Math.min(
+                                  100,
+                                  Math.round(
+                                    (seguimientoPlan.diasRealizados / seguimientoPlan.diasTotales) *
+                                      100,
+                                  ),
+                                )
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                    <p className="card-helper seguimiento-progreso-nota">
                       Se contabilizan días distintos con al menos una sesión finalizada registrada
                       (no mide cumplimiento perfecto ni semáforo verde en todos los ejercicios).
                     </p>
@@ -817,15 +825,15 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
           )}
 
           {/* Historial de sesiones del contexto seleccionado (o historial completo) */}
-          <div className="card list-card" style={{ marginBottom: '1.5rem' }}>
+          <div className="card list-card">
             <div className="list-header">
               <div>
-                <h2 style={{ margin: 0 }}>
+                <h2>
                   {verHistorialCompleto || !seguimientoPlan
                     ? `Historial completo de sesiones (${listado ? listado.totalItems : 0})`
                     : `Sesiones de ${seguimientoPlan.nombrePlan} (v${seguimientoPlan.versionPlan})${seguimientoPlan.semana ? ` • Semana ${seguimientoPlan.semana}` : ''}${diaFiltroEtiqueta ? ` • ${diaFiltroEtiqueta}` : ''} (${sesionesContextoFiltradas.length})`}
                 </h2>
-                <p className="card-helper" style={{ margin: '0.2rem 0 0 0' }}>
+                <p className="card-helper">
                   Ordenadas de la más reciente a la más antigua.
                 </p>
               </div>
@@ -865,7 +873,13 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                   {sesionesContextoFiltradas.map((s: VistaResumenSesionDto) => (
                     <li
                       key={s.id}
-                      className="profesor-item"
+                      className={`profesor-item sesion-list-item ${
+                        s.estado === 'FINALIZADA'
+                          ? 'sesion-item-finalizada'
+                          : s.estado === 'EN_CURSO'
+                            ? 'sesion-item-en-curso'
+                            : 'sesion-item-cancelada'
+                      }`}
                       data-testid={`profesor-sesion-item-${s.id}`}
                     >
                       <div className="profesor-info">
@@ -929,7 +943,13 @@ export const ProfesorSesionesAlumnoSection: React.FC<ProfesorSesionesAlumnoSecti
                   {listado.items.map((s: VistaResumenSesionDto) => (
                     <li
                       key={s.id}
-                      className="profesor-item"
+                      className={`profesor-item sesion-list-item ${
+                        s.estado === 'FINALIZADA'
+                          ? 'sesion-item-finalizada'
+                          : s.estado === 'EN_CURSO'
+                            ? 'sesion-item-en-curso'
+                            : 'sesion-item-cancelada'
+                      }`}
                       data-testid={`profesor-sesion-item-${s.id}`}
                     >
                       <div className="profesor-info">

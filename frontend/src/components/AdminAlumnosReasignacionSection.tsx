@@ -11,6 +11,16 @@ interface AdminAlumnosReasignacionSectionProps {
   onSesionExpirada: (mensaje: string) => void;
 }
 
+function obtenerIniciales(nombre: string): string {
+  const partes = nombre
+    .trim()
+    .split(/\s+/)
+    .filter((p) => p.length > 0);
+  if (partes.length === 0) return 'A';
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
+
 export const AdminAlumnosReasignacionSection: React.FC<AdminAlumnosReasignacionSectionProps> = ({
   onSesionExpirada,
 }) => {
@@ -137,11 +147,27 @@ export const AdminAlumnosReasignacionSection: React.FC<AdminAlumnosReasignacionS
       data-testid="admin-alumnos-section"
     >
       <div className="section-header">
+        <div className="badge-system">Panel de Administración • Asignaciones</div>
         <h1 id="titulo-admin-alumnos">Alumnos y Reasignación de Responsable</h1>
         <p className="subtitle">
           Consultá la identidad, estado y profesor responsable actual de cada alumno, o transferí su
           atención a otro profesor activo sin exponer datos deportivos.
         </p>
+      </div>
+
+      <div className="admin-kpi-grid" aria-label="Resumen administrativo de asignaciones">
+        <div className="kpi-card">
+          <span className="kpi-label">Alumnos registrados</span>
+          <strong className="kpi-value">{alumnos.length}</strong>
+        </div>
+        <div className="kpi-card kpi-card-ok">
+          <span className="kpi-label">Profesores activos</span>
+          <strong className="kpi-value">{profesoresActivos.length}</strong>
+        </div>
+        <div className="kpi-card kpi-card-info">
+          <span className="kpi-label">Transferencias registradas</span>
+          <strong className="kpi-value">{historial.length}</strong>
+        </div>
       </div>
 
       {mensajeTransferencia && (
@@ -156,13 +182,13 @@ export const AdminAlumnosReasignacionSection: React.FC<AdminAlumnosReasignacionS
 
       {confirmacionTransferencia && (
         <div
-          className="card confirm-banner"
+          className="card confirm-banner confirm-banner-accent"
           role="region"
           aria-label="Confirmar transferencia de profesor responsable"
           data-testid="confirm-reassign-banner"
         >
-          <div>
-            <strong>
+          <div className="confirm-banner-body">
+            <strong className="confirm-banner-title">
               ¿Confirmás transferir a &ldquo;{confirmacionTransferencia.alumno.nombre}&rdquo;?
             </strong>
             <p className="card-helper">
@@ -240,28 +266,36 @@ export const AdminAlumnosReasignacionSection: React.FC<AdminAlumnosReasignacionS
               return (
                 <li
                   key={alumno.id}
-                  className="profesor-item"
+                  className="profesor-item admin-alumno-item"
                   data-testid={`admin-alumno-item-${alumno.id}`}
                 >
-                  <div className="profesor-info">
-                    <div className="profesor-title-row">
-                      <span className="profesor-name">{alumno.nombre}</span>
+                  <div className="entity-identity-row">
+                    <span
+                      className={`entity-avatar entity-avatar-student ${alumno.estado === 'ACTIVA' ? '' : 'entity-avatar-inactive'}`}
+                      aria-hidden="true"
+                    >
+                      {obtenerIniciales(alumno.nombre)}
+                    </span>
+                    <div className="profesor-info">
+                      <div className="profesor-title-row">
+                        <span className="profesor-name">{alumno.nombre}</span>
+                        <span
+                          className={`status-pill ${alumno.estado === 'ACTIVA' ? 'pill-active' : 'pill-inactive'}`}
+                          data-testid={`admin-alumno-status-${alumno.id}`}
+                        >
+                          {alumno.estado}
+                        </span>
+                      </div>
+                      <span className="profesor-email">{alumno.correo}</span>
                       <span
-                        className={`status-pill ${alumno.estado === 'ACTIVA' ? 'pill-active' : 'pill-inactive'}`}
-                        data-testid={`admin-alumno-status-${alumno.id}`}
+                        className="responsable-tag"
+                        data-testid={`admin-alumno-responsable-${alumno.id}`}
                       >
-                        {alumno.estado}
+                        Profesor responsable actual:{' '}
+                        <strong>{alumno.profesorResponsable.nombre}</strong> (
+                        {alumno.profesorResponsable.correo})
                       </span>
                     </div>
-                    <span className="profesor-email">{alumno.correo}</span>
-                    <span
-                      className="card-helper"
-                      data-testid={`admin-alumno-responsable-${alumno.id}`}
-                    >
-                      Profesor responsable actual:{' '}
-                      <strong>{alumno.profesorResponsable.nombre}</strong> (
-                      {alumno.profesorResponsable.correo})
-                    </span>
                   </div>
 
                   <div className="reassign-controls">
@@ -347,16 +381,28 @@ export const AdminAlumnosReasignacionSection: React.FC<AdminAlumnosReasignacionS
         ) : (
           <ul className="profesor-list" data-testid="historial-reasignaciones-list">
             {historial.map((reg) => (
-              <li key={reg.id} className="profesor-item" data-testid={`historial-item-${reg.id}`}>
-                <div className="profesor-info">
+              <li
+                key={reg.id}
+                className="profesor-item historial-item"
+                data-testid={`historial-item-${reg.id}`}
+              >
+                <div className="profesor-info historial-info">
                   <div className="profesor-title-row">
                     <span className="profesor-name">{reg.alumnoNombre}</span>
+                    <span className="status-pill pill-info">Transferencia</span>
                   </div>
-                  <span className="profesor-email">
-                    Origen: <strong>{reg.profesorOrigenNombre}</strong> → Destino:{' '}
-                    <strong>{reg.profesorDestinoNombre}</strong>
-                  </span>
-                  <span className="card-helper">
+                  <div className="historial-flow">
+                    <span>
+                      Origen: <strong>{reg.profesorOrigenNombre}</strong>
+                    </span>
+                    <span className="historial-arrow" aria-hidden="true">
+                      →
+                    </span>
+                    <span>
+                      Destino: <strong>{reg.profesorDestinoNombre}</strong>
+                    </span>
+                  </div>
+                  <span className="card-helper historial-meta">
                     Autorizado por: {reg.administradorNombre} • Fecha:{' '}
                     {new Date(reg.instante).toLocaleString('es-AR')}
                   </span>

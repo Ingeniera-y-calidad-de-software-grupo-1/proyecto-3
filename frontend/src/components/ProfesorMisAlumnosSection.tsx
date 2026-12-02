@@ -15,6 +15,16 @@ interface ProfesorMisAlumnosSectionProps {
   onSesionExpirada: (mensaje: string) => void;
 }
 
+function obtenerInicialesAlumno(nombre: string): string {
+  const partes = nombre
+    .trim()
+    .split(/\s+/)
+    .filter((p) => p.length > 0);
+  if (partes.length === 0) return 'A';
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
+
 export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps> = ({
   cuentaProfesor,
   onSesionExpirada,
@@ -309,6 +319,9 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
     );
   }
 
+  const alumnosActivosCount = alumnos.filter((a) => a.estado === 'ACTIVA').length;
+  const alumnosInactivosCount = alumnos.length - alumnosActivosCount;
+
   return (
     <section
       className="section-container"
@@ -324,6 +337,21 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
         </p>
       </div>
 
+      <div className="admin-kpi-grid" aria-label="Resumen de tus alumnos">
+        <div className="kpi-card">
+          <span className="kpi-label">Alumnos a cargo</span>
+          <strong className="kpi-value">{alumnos.length}</strong>
+        </div>
+        <div className="kpi-card kpi-card-ok">
+          <span className="kpi-label">Activos</span>
+          <strong className="kpi-value">{alumnosActivosCount}</strong>
+        </div>
+        <div className="kpi-card kpi-card-muted">
+          <span className="kpi-label">Inactivos</span>
+          <strong className="kpi-value">{alumnosInactivosCount}</strong>
+        </div>
+      </div>
+
       {mensajeAlumno && (
         <div
           className={`alert alert-${mensajeAlumno.tipo}`}
@@ -336,13 +364,13 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
 
       {confirmacionEstado && (
         <div
-          className="card confirm-banner"
+          className={`card confirm-banner ${confirmacionEstado.nuevoEstado === 'INACTIVA' ? 'confirm-banner-warning' : 'confirm-banner-accent'}`}
           role="region"
           aria-label="Confirmar cambio de estado del alumno"
           data-testid="confirm-alumno-state-banner"
         >
-          <div>
-            <strong>
+          <div className="confirm-banner-body">
+            <strong className="confirm-banner-title">
               {confirmacionEstado.nuevoEstado === 'INACTIVA'
                 ? `¿Confirmás desactivar al alumno "${confirmacionEstado.alumno.nombre}"?`
                 : `¿Confirmás reactivar al alumno "${confirmacionEstado.alumno.nombre}"?`}
@@ -380,14 +408,16 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
         <div className="admin-forms-col">
           <form
             onSubmit={manejarCrearAlumno}
-            className="card form-stack"
+            className="card form-stack admin-form-card"
             noValidate
             data-testid="create-alumno-form"
           >
-            <h2>Registrar nuevo alumno</h2>
-            <p className="card-helper">
-              El alumno quedará activo y asignado automáticamente bajo tu responsabilidad.
-            </p>
+            <div className="card-heading-group">
+              <h2>Registrar nuevo alumno</h2>
+              <p className="card-helper">
+                El alumno quedará activo y asignado automáticamente bajo tu responsabilidad.
+              </p>
+            </div>
 
             <div className="form-field">
               <label htmlFor="nuevo-alumno-nombre">Nombre completo (1 a 100 caracteres)</label>
@@ -447,10 +477,15 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
               noValidate
               data-testid="edit-alumno-form"
             >
-              <h2>Editar identidad del alumno</h2>
-              <p className="card-helper">
-                Modificando datos de <strong>{alumnoEnEdicion.nombre}</strong>.
-              </p>
+              <div className="card-heading-group">
+                <div className="list-header">
+                  <h2>Editar identidad del alumno</h2>
+                  <span className="status-pill pill-info">Edición</span>
+                </div>
+                <p className="card-helper">
+                  Modificando datos de <strong>{alumnoEnEdicion.nombre}</strong>.
+                </p>
+              </div>
 
               {mensajeEditarAlumno && (
                 <div
@@ -542,83 +577,103 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
             </div>
           ) : (
             <ul className="profesor-list" data-testid="mis-alumnos-list">
-              {alumnos.map((alumno) => (
-                <li
-                  key={alumno.id}
-                  className="profesor-item"
-                  data-testid={`alumno-item-${alumno.id}`}
-                >
-                  <div className="profesor-info">
-                    <div className="profesor-title-row">
-                      <span className="profesor-name">{alumno.nombre}</span>
+              {alumnos.map((alumno) => {
+                const enEdicion = alumnoEnEdicion?.id === alumno.id;
+                return (
+                  <li
+                    key={alumno.id}
+                    className={`profesor-item alumno-card-item ${enEdicion ? 'item-active' : ''} ${alumno.estado !== 'ACTIVA' ? 'catalogo-item-inactive' : ''}`}
+                    data-testid={`alumno-item-${alumno.id}`}
+                  >
+                    <div className="entity-identity-row">
                       <span
-                        className={`status-pill ${alumno.estado === 'ACTIVA' ? 'pill-active' : 'pill-inactive'}`}
-                        data-testid={`alumno-status-${alumno.id}`}
+                        className={`entity-avatar entity-avatar-student ${alumno.estado === 'ACTIVA' ? '' : 'entity-avatar-inactive'}`}
+                        aria-hidden="true"
                       >
-                        {alumno.estado}
+                        {obtenerInicialesAlumno(alumno.nombre)}
                       </span>
+                      <div className="profesor-info">
+                        <div className="profesor-title-row">
+                          <span className="profesor-name">{alumno.nombre}</span>
+                          <span
+                            className={`status-pill ${alumno.estado === 'ACTIVA' ? 'pill-active' : 'pill-inactive'}`}
+                            data-testid={`alumno-status-${alumno.id}`}
+                          >
+                            {alumno.estado}
+                          </span>
+                        </div>
+                        <span className="profesor-email">{alumno.correo}</span>
+                      </div>
                     </div>
-                    <span className="profesor-email">{alumno.correo}</span>
-                  </div>
-                  <div className="profesor-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => setAlumnoSeleccionadoPlanes(alumno)}
-                      data-testid={`ver-planes-alumno-${alumno.id}`}
-                    >
-                      Planes
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        setContextoSesionesPlanId(null);
-                        setVolverAPlanesDesdeSesiones(false);
-                        setAlumnoSeleccionadoSesiones(alumno);
-                      }}
-                      data-testid={`ver-sesiones-alumno-${alumno.id}`}
-                    >
-                      Ver seguimiento
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setAlumnoSeleccionadoSeguimiento(alumno)}
-                      data-testid={`ver-seguimiento-alumno-${alumno.id}`}
-                    >
-                      Evolución y peso
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => iniciarEdicionAlumno(alumno)}
-                      data-testid={`edit-alumno-${alumno.id}`}
-                    >
-                      Editar datos
-                    </button>
-                    {alumno.estado === 'ACTIVA' ? (
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
-                        onClick={() => setConfirmacionEstado({ alumno, nuevoEstado: 'INACTIVA' })}
-                        data-testid={`deactivate-alumno-${alumno.id}`}
-                      >
-                        Desactivar
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => setConfirmacionEstado({ alumno, nuevoEstado: 'ACTIVA' })}
-                        data-testid={`reactivate-alumno-${alumno.id}`}
-                      >
-                        Reactivar
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
+
+                    <div className="alumno-card-actions">
+                      <div className="alumno-nav-actions">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm alumno-action-planes"
+                          onClick={() => setAlumnoSeleccionadoPlanes(alumno)}
+                          data-testid={`ver-planes-alumno-${alumno.id}`}
+                        >
+                          Planes
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setContextoSesionesPlanId(null);
+                            setVolverAPlanesDesdeSesiones(false);
+                            setAlumnoSeleccionadoSesiones(alumno);
+                          }}
+                          data-testid={`ver-sesiones-alumno-${alumno.id}`}
+                        >
+                          Ver seguimiento
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setAlumnoSeleccionadoSeguimiento(alumno)}
+                          data-testid={`ver-seguimiento-alumno-${alumno.id}`}
+                        >
+                          Evolución y peso
+                        </button>
+                      </div>
+                      <div className="alumno-account-actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => iniciarEdicionAlumno(alumno)}
+                          data-testid={`edit-alumno-${alumno.id}`}
+                        >
+                          Editar datos
+                        </button>
+                        {alumno.estado === 'ACTIVA' ? (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() =>
+                              setConfirmacionEstado({ alumno, nuevoEstado: 'INACTIVA' })
+                            }
+                            data-testid={`deactivate-alumno-${alumno.id}`}
+                          >
+                            Desactivar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() =>
+                              setConfirmacionEstado({ alumno, nuevoEstado: 'ACTIVA' })
+                            }
+                            data-testid={`reactivate-alumno-${alumno.id}`}
+                          >
+                            Reactivar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

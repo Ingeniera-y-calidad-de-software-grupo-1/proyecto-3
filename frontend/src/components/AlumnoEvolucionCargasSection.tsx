@@ -169,21 +169,22 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
       )}
 
       {/* Selector de ejercicio y filtro */}
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
+      <div className="card form-stack">
         <h2>Configuración de consulta</h2>
 
         {cargandoEjercicios ? (
-          <p className="status-loading">Cargando ejercicios disponibles...</p>
+          <p className="empty-state">Cargando ejercicios disponibles...</p>
         ) : ejercicios.length === 0 ? (
           <div className="alert alert-info" role="status" data-testid="sin-ejercicios-disponibles">
             No hay ejercicios registrados en el catálogo.
           </div>
         ) : (
-          <form onSubmit={aplicarFiltro} noValidate data-testid="form-consulta-evolucion">
+          <form onSubmit={aplicarFiltro} className="form-stack" noValidate data-testid="form-consulta-evolucion">
             <div className="form-field">
               <label htmlFor="selector-ejercicio-evolucion">Ejercicio</label>
               <select
                 id="selector-ejercicio-evolucion"
+                className="select-input"
                 value={ejercicioSeleccionadoId}
                 onChange={manejarCambioEjercicio}
                 data-testid="selector-ejercicio-evolucion"
@@ -205,16 +206,8 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
               </div>
             )}
 
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '0.75rem',
-                alignItems: 'flex-end',
-                marginTop: '1rem',
-              }}
-            >
-              <div className="form-field" style={{ margin: 0 }}>
+            <div className="seguimiento-filter-row">
+              <div className="form-field seguimiento-date-field">
                 <label htmlFor="filtro-inicio-cargas">Desde</label>
                 <input
                   id="filtro-inicio-cargas"
@@ -224,7 +217,7 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
                   data-testid="filtro-inicio-cargas"
                 />
               </div>
-              <div className="form-field" style={{ margin: 0 }}>
+              <div className="form-field seguimiento-date-field">
                 <label htmlFor="filtro-fin-cargas">Hasta</label>
                 <input
                   id="filtro-fin-cargas"
@@ -259,36 +252,21 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
       {/* Resultados de Evolución */}
       {cargandoEvolucion ? (
         <div className="card">
-          <p className="status-loading">Calculando evolución de cargas...</p>
+          <p className="empty-state">Calculando evolución de cargas...</p>
         </div>
       ) : resultado ? (
-        <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'flex-start',
-              flexWrap: 'wrap',
-              gap: '0.5rem',
-            }}
-          >
-            <div>
-              <h2>{resultado.nombreEjercicio}</h2>
-              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
-                <span className="badge-system">
-                  {resultado.admiteCarga
-                    ? formatearConvencion(resultado.convencionCarga)
-                    : 'Sin carga externa'}
-                </span>
-                {resultado.admiteCarga && (
-                  <span
-                    className="badge-system"
-                    style={{ backgroundColor: '#e0f2fe', color: '#0369a1' }}
-                  >
-                    Unidad: kg
-                  </span>
-                )}
-              </div>
+        <div className="card form-stack">
+          <div className="card-heading-group">
+            <h2>{resultado.nombreEjercicio}</h2>
+            <div className="seguimiento-badges-row">
+              <span className="badge-system badge-system-inline">
+                {resultado.admiteCarga
+                  ? formatearConvencion(resultado.convencionCarga)
+                  : 'Sin carga externa'}
+              </span>
+              {resultado.admiteCarga && (
+                <span className="status-pill pill-info">Unidad: kg</span>
+              )}
             </div>
           </div>
 
@@ -297,7 +275,6 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
             <div
               className="alert alert-info"
               role="status"
-              style={{ marginTop: '1rem' }}
               data-testid="estado-no-aplica-cargas"
             >
               <strong>No aplica evolución de cargas:</strong> Este ejercicio se realiza por peso
@@ -310,7 +287,6 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
             <div
               className="alert alert-info"
               role="status"
-              style={{ marginTop: '1rem' }}
               data-testid="estado-sin-registros-cargas"
             >
               <strong>Sin registros:</strong> No se encontraron sesiones finalizadas con series
@@ -321,26 +297,18 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
           {/* Caso UNICO PUNTO */}
           {resultado.estado === 'UN_PUNTO' && resultado.puntos.length === 1 && (
             <div
+              className="single-point-card"
               data-testid="estado-unico-punto-cargas"
-              style={{
-                marginTop: '1rem',
-                padding: '1.5rem',
-                textAlign: 'center',
-                backgroundColor: '#f8fafc',
-                borderRadius: '8px',
-              }}
             >
-              <div style={{ fontSize: '1.15rem', fontWeight: 600, color: '#1e293b' }}>
-                Un único registro finalizado
-              </div>
-              <p style={{ marginTop: '0.5rem', color: '#334155' }}>
+              <div className="single-point-title">Un único registro finalizado</div>
+              <p className="single-point-meta">
                 Sesión: <strong>{resultado.puntos[0].nombreDia}</strong> (
                 {resultado.puntos[0].fecha} {resultado.puntos[0].hora})
                 <br />
                 Carga máxima registrada por sesión:{' '}
                 <strong>{resultado.puntos[0].cargaMaximaKg.toFixed(2)} kg</strong>
               </p>
-              <div style={{ marginTop: '1rem' }}>
+              <div className="single-point-action">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
@@ -356,55 +324,65 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
 
           {/* Caso HISTORIAL CON GRÁFICO */}
           {resultado.estado === 'HISTORIAL' && datosGrafico && (
-            <div style={{ marginTop: '1.5rem' }}>
+            <div className="form-stack">
               <div
+                className="svg-chart-container"
                 data-testid="contenedor-grafico-cargas"
-                style={{ overflowX: 'auto', padding: '0.5rem 0' }}
               >
                 <svg
                   viewBox="0 0 600 240"
-                  style={{ width: '100%', maxHeight: '260px', overflow: 'visible' }}
+                  className="svg-chart"
                   role="img"
                   aria-label={`Gráfico de evolución de cargas para ${resultado.nombreEjercicio}`}
                   data-testid="svg-grafico-cargas"
                 >
+                  <defs>
+                    <linearGradient id="alumnoCargasAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#059669" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="#059669" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
                   {/* Líneas horizontales de referencia */}
-                  <line x1="50" y1="20" x2="570" y2="20" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="50" y1="110" x2="570" y2="110" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="50" y1="200" x2="570" y2="200" stroke="#cbd5e1" />
+                  <line x1="56" y1="20" x2="572" y2="20" stroke="#e2e8f0" strokeDasharray="3 3" />
+                  <line x1="56" y1="110" x2="572" y2="110" stroke="#e2e8f0" strokeDasharray="3 3" />
+                  <line x1="56" y1="200" x2="572" y2="200" stroke="#cbd5e1" />
 
                   {/* Etiquetas Y */}
-                  <text x="40" y="25" textAnchor="end" fontSize="11" fill="#64748b">
+                  <text x="48" y="24" textAnchor="end" fontSize="11" fill="#64748b">
                     {datosGrafico.yMax.toFixed(1)} kg
                   </text>
-                  <text x="40" y="115" textAnchor="end" fontSize="11" fill="#64748b">
+                  <text x="48" y="114" textAnchor="end" fontSize="11" fill="#94a3b8">
                     {((datosGrafico.yMax + datosGrafico.yMin) / 2).toFixed(1)} kg
                   </text>
-                  <text x="40" y="205" textAnchor="end" fontSize="11" fill="#64748b">
+                  <text x="48" y="204" textAnchor="end" fontSize="11" fill="#64748b">
                     {datosGrafico.yMin.toFixed(1)} kg
                   </text>
 
                   {/* Polilínea */}
                   {(() => {
                     const total = resultado.puntos.length;
-                    const anchoUtil = 520;
+                    const anchoUtil = 516;
                     const altoUtil = 180;
                     const rangoY = datosGrafico.yMax - datosGrafico.yMin || 1;
 
                     const puntosCoord = resultado.puntos.map((p, idx) => {
-                      const x = 50 + (idx / (total - 1)) * anchoUtil;
+                      const x = 56 + (idx / (total - 1)) * anchoUtil;
                       const y = 200 - ((p.cargaMaximaKg - datosGrafico.yMin) / rangoY) * altoUtil;
                       return { x, y, p };
                     });
 
                     const polylineStr = puntosCoord.map((c) => `${c.x},${c.y}`).join(' ');
+                    const areaStr = `56,200 ${polylineStr} ${puntosCoord[puntosCoord.length - 1].x},200`;
 
                     return (
                       <>
+                        <polygon points={areaStr} fill="url(#alumnoCargasAreaGrad)" />
                         <polyline
                           fill="none"
                           stroke="#059669"
                           strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
                           points={polylineStr}
                         />
                         {puntosCoord.map((c) => (
@@ -412,22 +390,22 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
                             <circle
                               cx={c.x}
                               cy={c.y}
-                              r="5"
+                              r="4.5"
                               fill="#059669"
                               stroke="#ffffff"
                               strokeWidth="2"
                             />
                             <text
                               x={c.x}
-                              y={c.y - 8}
+                              y={c.y - 9}
                               textAnchor="middle"
                               fontSize="10"
                               fontWeight="600"
-                              fill="#1e293b"
+                              fill="#0f172a"
                             >
                               {c.p.cargaMaximaKg.toFixed(2)}
                             </text>
-                            <text x={c.x} y="218" textAnchor="middle" fontSize="10" fill="#64748b">
+                            <text x={c.x} y="220" textAnchor="middle" fontSize="10" fill="#64748b">
                               {(c.p.fecha || '').slice(5)} {c.p.hora || ''}
                             </text>
                           </g>
@@ -439,12 +417,11 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
               </div>
 
               {/* Listado descriptivo de puntos */}
-              <div style={{ marginTop: '1.5rem' }}>
+              <div className="form-stack">
                 <h3>Puntos registrados</h3>
-                <div style={{ overflowX: 'auto' }}>
+                <div className="data-table-wrapper">
                   <table
                     className="data-table"
-                    style={{ width: '100%' }}
                     data-testid="tabla-puntos-cargas"
                   >
                     <thead>
@@ -452,7 +429,7 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
                         <th scope="col">Fecha y hora</th>
                         <th scope="col">Sesión / Día</th>
                         <th scope="col">Carga máxima registrada</th>
-                        <th scope="col" style={{ textAlign: 'right' }}>
+                        <th scope="col" className="col-actions-right">
                           Detalle
                         </th>
                       </tr>
@@ -462,27 +439,19 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
                         <tr key={p.sesionId} data-testid={`fila-punto-${p.sesionId}`}>
                           <td>
                             <strong>{p.fecha}</strong>{' '}
-                            <span style={{ color: '#64748b' }}>({p.hora})</span>
+                            <span className="table-inline-muted">({p.hora})</span>
                           </td>
                           <td>
                             {p.nombreDia}
-                            <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                              {p.nombrePlan}
-                            </div>
+                            <div className="table-subtext">{p.nombrePlan}</div>
                           </td>
                           <td>
-                            <strong>{p.cargaMaximaKg.toFixed(2)} kg</strong>
-                            <span
-                              style={{
-                                fontSize: '0.8rem',
-                                color: '#64748b',
-                                marginLeft: '0.35rem',
-                              }}
-                            >
+                            <strong>{p.cargaMaximaKg.toFixed(2)} kg</strong>{' '}
+                            <span className="table-inline-muted">
                               ({formatearConvencion(p.convencionCarga)})
                             </span>
                           </td>
-                          <td style={{ textAlign: 'right' }}>
+                          <td className="col-actions-right">
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
@@ -507,13 +476,10 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
       {/* Modal/panel emergente para ver detalle de la sesión si no se navega */}
       {sesionDetalle && (
         <div
-          className="card"
-          style={{ marginTop: '1.5rem', border: '2px solid #059669' }}
+          className="card form-stack evolucion-detalle-panel"
           data-testid="panel-detalle-sesion-cargas"
         >
-          <div
-            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}
-          >
+          <div className="list-header">
             <div>
               <h2>Detalle de la sesión: {sesionDetalle.nombreDia}</h2>
               <p className="subtitle">
@@ -531,29 +497,54 @@ export const AlumnoEvolucionCargasSection: React.FC<AlumnoEvolucionCargasSection
             </button>
           </div>
 
-          <div style={{ marginTop: '1rem' }}>
-            {sesionDetalle.ejercicios.map((ej) => (
-              <div
-                key={ej.id}
-                className="card"
-                style={{ marginBottom: '0.75rem', padding: '0.75rem' }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <strong>{ej.nombreEjercicio}</strong>
-                  <span>{ej.semaforo?.texto ?? ''}</span>
+          <div className="form-stack">
+            {sesionDetalle.ejercicios.map((ej) => {
+              const color = ej.semaforo?.color ?? null;
+              const icono =
+                color === 'VERDE'
+                  ? '🟢'
+                  : color === 'AMARILLO'
+                    ? '🟡'
+                    : color === 'ROJO'
+                      ? '🔴'
+                      : '⚪';
+              const claseSemaforo =
+                color === 'VERDE'
+                  ? 'pill-active'
+                  : color === 'AMARILLO'
+                    ? 'pill-alerta-amarilla'
+                    : color === 'ROJO'
+                      ? 'pill-alerta-roja'
+                      : 'pill-secondary';
+
+              return (
+                <div key={ej.id} className="evolucion-ej-item">
+                  <div className="list-header">
+                    <strong>{ej.nombreEjercicio}</strong>
+                    {ej.semaforo?.texto && (
+                      <span className={`status-pill ${claseSemaforo}`}>
+                        {icono} {ej.semaforo.texto}
+                      </span>
+                    )}
+                  </div>
+                  {ej.semaforo?.explicacion && (
+                    <p className="card-helper evolucion-ej-explicacion">
+                      {ej.semaforo.explicacion}
+                    </p>
+                  )}
+                  <div className="evolucion-series-row">
+                    {ej.series.map((s) => (
+                      <span key={s.ordinal} className="evolucion-serie-chip">
+                        S{s.ordinal}:{' '}
+                        {s.estado === 'REALIZADA'
+                          ? `${s.cargaTexto ?? '0 kg'} (${s.cumplioObjetivo ? 'Cumplió' : 'No cumplió'})`
+                          : 'Omitida'}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: '0.25rem' }}>
-                  {ej.series.map((s) => (
-                    <span key={s.ordinal} style={{ marginRight: '0.75rem' }}>
-                      S{s.ordinal}:{' '}
-                      {s.estado === 'REALIZADA'
-                        ? `${s.cargaTexto ?? '0 kg'} (${s.cumplioObjetivo ? 'Cumplió' : 'No cumplió'})`
-                        : 'Omitida'}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

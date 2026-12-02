@@ -123,12 +123,18 @@ export const App: React.FC = () => {
 
   if (cargandoSesion) {
     return (
-      <main className="app-shell centered-shell" role="main">
+      <main className="app-shell centered-shell auth-shell" role="main">
         <section
-          className="card status-card loading"
+          className="card status-card loading auth-loading-card"
           aria-live="polite"
           data-testid="status-loading"
         >
+          <span className="brand-emblem brand-emblem-lg" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" focusable="false">
+              <path d="M20.57 14.86 22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43 1.43 1.43 2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43 1.43-1.43-1.43-1.43z" />
+            </svg>
+          </span>
+          <p className="auth-loading-brand">Sistema de Entrenamiento de Gimnasio</p>
           <div className="status-indicator">
             <span className="spinner" aria-hidden="true"></span>
             <span>Verificando sesión activa...</span>
@@ -141,90 +147,129 @@ export const App: React.FC = () => {
 
   if (!cuentaActual) {
     return (
-      <main className="app-shell centered-shell" role="main">
-        <div className="login-container">
-          <header className="login-header">
-            <div className="badge-system">Gimnasio • Acceso al Sistema</div>
-            <h1>Ingreso a tu Cuenta</h1>
-            <p className="subtitle">
-              Identidad y acceso por rol para administración, profesores y alumnos.
-            </p>
-          </header>
+      <main className="app-shell centered-shell auth-shell" role="main">
+        <div className="login-stage">
+          <aside className="login-brand-panel" aria-label="Identidad del sistema">
+            <div className="login-brand-top">
+              <span className="brand-emblem brand-emblem-lg" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" focusable="false">
+                  <path d="M20.57 14.86 22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43 1.43 1.43 2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43 1.43-1.43-1.43-1.43z" />
+                </svg>
+              </span>
+              <div>
+                <p className="login-brand-kicker">Plataforma de Entrenamiento</p>
+                <p className="login-brand-name">Sistema de Entrenamiento de Gimnasio</p>
+              </div>
+            </div>
 
-          {errorConexionInicial && (
-            <div className="alert alert-error" role="alert" data-testid="connection-error">
-              <p>{errorConexionInicial}</p>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={verificarSesionInicial}
+            <div className="login-brand-highlights">
+              <p className="login-brand-lead">
+                Planificación estructurada, seguimiento diario y métricas reales de rendimiento en un
+                solo lugar.
+              </p>
+              <ul className="login-feature-list">
+                <li>
+                  <span className="login-feature-dot" aria-hidden="true"></span>
+                  <span>Rutinas semanales, circuitos E1–E3 y calentamiento por día</span>
+                </li>
+                <li>
+                  <span className="login-feature-dot" aria-hidden="true"></span>
+                  <span>Control Wellness previo y semáforo auditable por sesión</span>
+                </li>
+                <li>
+                  <span className="login-feature-dot" aria-hidden="true"></span>
+                  <span>Evolución de cargas y seguimiento de peso corporal</span>
+                </li>
+              </ul>
+            </div>
+          </aside>
+
+          <div className="login-container">
+            <div className="card login-card">
+              <header className="login-header">
+                <div className="badge-system">Gimnasio • Acceso al Sistema</div>
+                <h1>Ingreso a tu Cuenta</h1>
+                <p className="subtitle">
+                  Identidad y acceso por rol para administración, profesores y alumnos.
+                </p>
+              </header>
+
+              {errorConexionInicial && (
+                <div className="alert alert-error" role="alert" data-testid="connection-error">
+                  <p>{errorConexionInicial}</p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={verificarSesionInicial}
+                  >
+                    Reintentar conexión
+                  </button>
+                </div>
+              )}
+
+              {avisoGlobal && (
+                <div
+                  className={`alert alert-${avisoGlobal.tipo}`}
+                  role="status"
+                  data-testid="global-notice"
+                >
+                  {avisoGlobal.texto}
+                </div>
+              )}
+
+              {errorLogin && (
+                <div className="alert alert-error" role="alert" data-testid="login-error">
+                  {errorLogin}
+                </div>
+              )}
+
+              <form
+                onSubmit={manejarIngreso}
+                className="form-stack login-form"
+                noValidate
+                data-testid="login-form"
               >
-                Reintentar conexión
-              </button>
-            </div>
-          )}
+                <div className="form-field">
+                  <label htmlFor="login-correo">Correo electrónico</label>
+                  <input
+                    id="login-correo"
+                    name="correo"
+                    type="email"
+                    autoComplete="username"
+                    placeholder="ejemplo@gimnasio.local"
+                    value={correoLogin}
+                    onChange={(e) => setCorreoLogin(e.target.value)}
+                    disabled={enviandoLogin}
+                    required
+                  />
+                </div>
 
-          {avisoGlobal && (
-            <div
-              className={`alert alert-${avisoGlobal.tipo}`}
-              role="status"
-              data-testid="global-notice"
-            >
-              {avisoGlobal.texto}
-            </div>
-          )}
+                <div className="form-field">
+                  <label htmlFor="login-contrasena">Contraseña</label>
+                  <input
+                    id="login-contrasena"
+                    name="contrasena"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="Ingresa tu contraseña"
+                    value={contrasenaLogin}
+                    onChange={(e) => setContrasenaLogin(e.target.value)}
+                    disabled={enviandoLogin}
+                    required
+                  />
+                </div>
 
-          {errorLogin && (
-            <div className="alert alert-error" role="alert" data-testid="login-error">
-              {errorLogin}
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block login-submit-btn"
+                  disabled={enviandoLogin}
+                  data-testid="login-submit"
+                >
+                  {enviandoLogin ? 'Ingresando...' : 'Ingresar'}
+                </button>
+              </form>
             </div>
-          )}
-
-          <form
-            onSubmit={manejarIngreso}
-            className="card form-stack"
-            noValidate
-            data-testid="login-form"
-          >
-            <div className="form-field">
-              <label htmlFor="login-correo">Correo electrónico</label>
-              <input
-                id="login-correo"
-                name="correo"
-                type="email"
-                autoComplete="username"
-                placeholder="ejemplo@gimnasio.local"
-                value={correoLogin}
-                onChange={(e) => setCorreoLogin(e.target.value)}
-                disabled={enviandoLogin}
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="login-contrasena">Contraseña</label>
-              <input
-                id="login-contrasena"
-                name="contrasena"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Ingresa tu contraseña"
-                value={contrasenaLogin}
-                onChange={(e) => setContrasenaLogin(e.target.value)}
-                disabled={enviandoLogin}
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="btn btn-primary btn-block"
-              disabled={enviandoLogin}
-              data-testid="login-submit"
-            >
-              {enviandoLogin ? 'Ingresando...' : 'Ingresar'}
-            </button>
-          </form>
+          </div>
         </div>
       </main>
     );
@@ -234,7 +279,15 @@ export const App: React.FC = () => {
     <div className="app-layout">
       <header className="topbar" role="banner">
         <div className="topbar-brand">
-          <span className="brand-title">Sistema de Entrenamiento de Gimnasio</span>
+          <span className="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" focusable="false">
+              <path d="M20.57 14.86 22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43 1.43 1.43 2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43 1.43-1.43-1.43-1.43z" />
+            </svg>
+          </span>
+          <div className="brand-text-group">
+            <span className="brand-title">Sistema de Entrenamiento de Gimnasio</span>
+            <span className="brand-tagline">Gestión &amp; Rendimiento</span>
+          </div>
         </div>
 
         <nav className="topbar-nav" aria-label="Navegación principal">

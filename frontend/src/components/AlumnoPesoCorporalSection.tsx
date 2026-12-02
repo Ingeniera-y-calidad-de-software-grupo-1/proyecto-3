@@ -235,14 +235,19 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
       )}
 
       {/* Formulario de registro */}
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <h2>Nueva medición</h2>
-        <form onSubmit={manejarRegistrar} noValidate data-testid="form-registrar-peso">
+      <div className="card form-stack admin-form-card">
+        <div className="card-heading-group">
+          <h2>Nueva medición</h2>
+          <p className="card-helper">
+            Podés registrar una medición por fecha (en kilogramos, hasta 2 decimales).
+          </p>
+        </div>
+        <form onSubmit={manejarRegistrar} className="form-stack" noValidate data-testid="form-registrar-peso">
           {errorFormulario && (
             <div className="alert alert-error" role="alert" data-testid="error-form-peso">
-              {errorFormulario}
+              <span>{errorFormulario}</span>
               {sugerirEdicionId && (
-                <div style={{ marginTop: '0.5rem' }}>
+                <div className="peso-duplicado-action">
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -259,13 +264,7 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
             </div>
           )}
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: '1rem',
-            }}
-          >
+          <div className="peso-form-grid">
             <div className="form-field">
               <label htmlFor="input-fecha-peso">Fecha de la medición</label>
               <input
@@ -297,7 +296,7 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
             </div>
           </div>
 
-          <div className="form-actions" style={{ marginTop: '1rem' }}>
+          <div className="form-actions peso-form-actions">
             <button
               type="submit"
               className="btn btn-primary"
@@ -313,25 +312,23 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
       {/* Modal / formulario de edición */}
       {medicionEnEdicion && (
         <div
-          className="card"
-          style={{ marginBottom: '1.5rem', border: '2px solid #3b82f6' }}
+          className="card form-stack edit-card"
           data-testid="card-editar-peso"
         >
-          <h2>Editar medición</h2>
-          <form onSubmit={guardarEdicion} noValidate data-testid="form-editar-peso">
+          <div className="card-heading-group">
+            <div className="list-header">
+              <h2>Editar medición</h2>
+              <span className="status-pill pill-info">Edición</span>
+            </div>
+          </div>
+          <form onSubmit={guardarEdicion} className="form-stack" noValidate data-testid="form-editar-peso">
             {errorEdicion && (
               <div className="alert alert-error" role="alert" data-testid="error-edicion-peso">
                 {errorEdicion}
               </div>
             )}
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                gap: '1rem',
-              }}
-            >
+            <div className="peso-form-grid">
               <div className="form-field">
                 <label htmlFor="edit-fecha-peso">Fecha</label>
                 <input
@@ -362,10 +359,7 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
               </div>
             </div>
 
-            <div
-              className="form-actions"
-              style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem' }}
-            >
+            <div className="form-actions peso-form-actions">
               <button
                 type="submit"
                 className="btn btn-primary"
@@ -391,28 +385,22 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
       {/* Diálogo accesible de confirmación de eliminación */}
       {medicionAEliminar && (
         <div
-          className="card"
-          style={{
-            marginBottom: '1.5rem',
-            backgroundColor: '#fff1f2',
-            border: '1px solid #fecdd3',
-          }}
+          className="card confirm-banner confirm-banner-danger"
           role="dialog"
           aria-labelledby="titulo-dialogo-eliminar"
           data-testid="dialogo-eliminar-peso"
         >
-          <h2 id="titulo-dialogo-eliminar" style={{ color: '#9f1239' }}>
-            Confirmar eliminación
-          </h2>
-          <p>
-            ¿Estás seguro de que deseás eliminar la medición de{' '}
-            <strong>{medicionAEliminar.pesoTexto}</strong> del día{' '}
-            <strong>{medicionAEliminar.fecha}</strong>?
-          </p>
-          <div
-            className="form-actions"
-            style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem' }}
-          >
+          <div className="confirm-banner-body">
+            <h2 id="titulo-dialogo-eliminar" className="confirm-danger-title">
+              Confirmar eliminación
+            </h2>
+            <p>
+              ¿Estás seguro de que deseás eliminar la medición de{' '}
+              <strong>{medicionAEliminar.pesoTexto}</strong> del día{' '}
+              <strong>{medicionAEliminar.fecha}</strong>?
+            </p>
+          </div>
+          <div className="form-actions">
             <button
               type="button"
               className="btn btn-danger"
@@ -436,14 +424,13 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
       )}
 
       {/* Gráfico y Evolución */}
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
+      <div className="card form-stack">
         <h2>Evolución de peso corporal</h2>
 
         {/* Filtro de intervalo */}
         <form
           onSubmit={aplicarFiltro}
           className="form-stack"
-          style={{ marginBottom: '1rem' }}
           data-testid="form-filtro-peso"
         >
           {errorFiltro && (
@@ -451,10 +438,8 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
               {errorFiltro}
             </div>
           )}
-          <div
-            style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'flex-end' }}
-          >
-            <div className="form-field" style={{ margin: 0 }}>
+          <div className="seguimiento-filter-row">
+            <div className="form-field seguimiento-date-field">
               <label htmlFor="filtro-inicio">Desde</label>
               <input
                 id="filtro-inicio"
@@ -464,7 +449,7 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
                 data-testid="filtro-inicio-peso"
               />
             </div>
-            <div className="form-field" style={{ margin: 0 }}>
+            <div className="form-field seguimiento-date-field">
               <label htmlFor="filtro-fin">Hasta</label>
               <input
                 id="filtro-fin"
@@ -495,70 +480,83 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
         </form>
 
         {cargando ? (
-          <p className="status-loading">Cargando mediciones...</p>
+          <p className="empty-state">Cargando mediciones...</p>
         ) : medicionesOrdenadas.length === 0 ? (
           <div className="alert alert-info" role="status" data-testid="sin-registros-peso">
             Sin registros de peso corporal para el período seleccionado.
           </div>
         ) : medicionesOrdenadas.length === 1 ? (
           <div
+            className="single-point-card"
             data-testid="grafico-unico-punto-peso"
-            style={{ textAlign: 'center', padding: '1.5rem' }}
           >
-            <div style={{ fontSize: '1.25rem', fontWeight: 600, color: '#1e293b' }}>
-              Un único registro disponible
-            </div>
-            <p style={{ color: '#64748b', marginTop: '0.25rem' }}>
+            <div className="single-point-title">Un único registro disponible</div>
+            <p className="single-point-meta">
               Fecha: <strong>{medicionesOrdenadas[0].fecha}</strong> — Peso:{' '}
               <strong>{medicionesOrdenadas[0].pesoTexto}</strong>
             </p>
           </div>
         ) : datosGrafico ? (
           <div
+            className="svg-chart-container"
             data-testid="contenedor-grafico-peso"
-            style={{ overflowX: 'auto', padding: '0.5rem 0' }}
           >
             <svg
               viewBox="0 0 600 240"
-              style={{ width: '100%', maxHeight: '260px', overflow: 'visible' }}
+              className="svg-chart"
               role="img"
               aria-label="Gráfico de evolución de peso corporal"
               data-testid="svg-grafico-peso"
             >
+              <defs>
+                <linearGradient id="alumnoPesoAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#2563eb" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#2563eb" stopOpacity="0.01" />
+                </linearGradient>
+              </defs>
               {/* Líneas horizontales de referencia */}
-              <line x1="50" y1="20" x2="570" y2="20" stroke="#e2e8f0" strokeDasharray="3 3" />
-              <line x1="50" y1="110" x2="570" y2="110" stroke="#e2e8f0" strokeDasharray="3 3" />
-              <line x1="50" y1="200" x2="570" y2="200" stroke="#cbd5e1" />
+              <line x1="56" y1="20" x2="572" y2="20" stroke="#e2e8f0" strokeDasharray="3 3" />
+              <line x1="56" y1="110" x2="572" y2="110" stroke="#e2e8f0" strokeDasharray="3 3" />
+              <line x1="56" y1="200" x2="572" y2="200" stroke="#cbd5e1" />
 
               {/* Etiquetas Y */}
-              <text x="40" y="25" textAnchor="end" fontSize="11" fill="#64748b">
+              <text x="48" y="24" textAnchor="end" fontSize="11" fill="#64748b">
                 {datosGrafico.yMax.toFixed(1)} kg
               </text>
-              <text x="40" y="115" textAnchor="end" fontSize="11" fill="#64748b">
+              <text x="48" y="114" textAnchor="end" fontSize="11" fill="#94a3b8">
                 {((datosGrafico.yMax + datosGrafico.yMin) / 2).toFixed(1)} kg
               </text>
-              <text x="40" y="205" textAnchor="end" fontSize="11" fill="#64748b">
+              <text x="48" y="204" textAnchor="end" fontSize="11" fill="#64748b">
                 {datosGrafico.yMin.toFixed(1)} kg
               </text>
 
               {/* Polilínea de conexión */}
               {(() => {
                 const total = medicionesOrdenadas.length;
-                const anchoUtil = 520;
+                const anchoUtil = 516;
                 const altoUtil = 180;
                 const rangoY = datosGrafico.yMax - datosGrafico.yMin || 1;
 
                 const puntosCoord = medicionesOrdenadas.map((m, idx) => {
-                  const x = 50 + (idx / (total - 1)) * anchoUtil;
+                  const x = 56 + (idx / (total - 1)) * anchoUtil;
                   const y = 200 - ((m.pesoKg - datosGrafico.yMin) / rangoY) * altoUtil;
                   return { x, y, m };
                 });
 
                 const polylineStr = puntosCoord.map((p) => `${p.x},${p.y}`).join(' ');
+                const areaStr = `56,200 ${polylineStr} ${puntosCoord[puntosCoord.length - 1].x},200`;
 
                 return (
                   <>
-                    <polyline fill="none" stroke="#2563eb" strokeWidth="2.5" points={polylineStr} />
+                    <polygon points={areaStr} fill="url(#alumnoPesoAreaGrad)" />
+                    <polyline
+                      fill="none"
+                      stroke="#2563eb"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={polylineStr}
+                    />
                     {puntosCoord.map((p) => (
                       <g key={p.m.id}>
                         <circle
@@ -571,15 +569,15 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
                         />
                         <text
                           x={p.x}
-                          y={p.y - 8}
+                          y={p.y - 9}
                           textAnchor="middle"
                           fontSize="10"
                           fontWeight="600"
-                          fill="#1e293b"
+                          fill="#0f172a"
                         >
                           {p.m.pesoKg.toFixed(2)}
                         </text>
-                        <text x={p.x} y="218" textAnchor="middle" fontSize="10" fill="#64748b">
+                        <text x={p.x} y="220" textAnchor="middle" fontSize="10" fill="#64748b">
                           {p.m.fecha.slice(5)}
                         </text>
                       </g>
@@ -593,26 +591,25 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
       </div>
 
       {/* Tabla listado histórico */}
-      <div className="card">
+      <div className="card form-stack">
         <h2>Historial de mediciones</h2>
         {cargando ? (
-          <p className="status-loading">Cargando mediciones...</p>
+          <p className="empty-state">Cargando mediciones...</p>
         ) : medicionesOrdenadas.length === 0 ? (
           <p className="card-helper" data-testid="tabla-vacia-peso">
             No hay mediciones registradas.
           </p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="data-table-wrapper">
             <table
               className="data-table"
-              style={{ width: '100%' }}
               data-testid="tabla-mediciones-peso"
             >
               <thead>
                 <tr>
                   <th scope="col">Fecha</th>
                   <th scope="col">Peso registrado</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>
+                  <th scope="col" className="col-actions-right">
                     Acciones
                   </th>
                 </tr>
@@ -624,8 +621,8 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
                       <strong>{m.fecha}</strong>
                     </td>
                     <td>{m.pesoTexto}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '0.5rem' }}>
+                    <td className="col-actions-right">
+                      <div className="table-actions-group">
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
@@ -636,8 +633,7 @@ export const AlumnoPesoCorporalSection: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          className="btn btn-outline btn-sm"
-                          style={{ color: '#dc2626', borderColor: '#fca5a5' }}
+                          className="btn btn-outline btn-sm btn-danger-outline"
                           onClick={() => setMedicionAEliminar(m)}
                           data-testid={`btn-eliminar-${m.id}`}
                         >

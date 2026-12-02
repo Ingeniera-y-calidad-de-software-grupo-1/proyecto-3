@@ -1709,7 +1709,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
       )}
 
       {/* Listado de planes del alumno */}
-      <div className="card list-card" style={{ marginBottom: '1.25rem' }}>
+      <div className="card list-card plan-list-card">
         <div className="list-header">
           <h2>Planes registrados ({planes.length})</h2>
           <button
@@ -1743,11 +1743,23 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   (plan.esVersionAnterior || plan.reemplazadoPorPlanId),
               );
               const versionLabel = `v${plan.versionNumero ?? 1}`;
+              const claseEstadoPlan = esBorradorAct
+                ? 'plan-item-actualizacion'
+                : esVersionAnt
+                  ? 'plan-item-anterior'
+                  : plan.estado === 'BORRADOR'
+                    ? 'plan-item-borrador'
+                    : plan.condicionVigencia === 'VIGENTE'
+                      ? 'plan-item-vigente'
+                      : plan.condicionVigencia === 'FUTURO'
+                        ? 'plan-item-futuro'
+                        : 'plan-item-anterior';
+              const estaAbierto = planAbierto?.id === plan.id;
 
               return (
                 <li
                   key={plan.id}
-                  className="profesor-item"
+                  className={`profesor-item plan-resumen-item ${claseEstadoPlan} ${estaAbierto ? 'item-active' : ''}`}
                   data-testid={`plan-resumen-item-${plan.id}`}
                 >
                   <div className="profesor-info">
@@ -1868,8 +1880,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
               {(planAbierto.esBorradorActualizacion || planAbierto.planBaseId) && (
                 <button
                   type="button"
-                  className="btn btn-outline btn-sm"
-                  style={{ color: '#b91c1c', borderColor: '#fecaca' }}
+                  className="btn btn-outline btn-sm btn-danger-outline"
                   onClick={() => {
                     setErrorAccionPlan(null);
                     setConfirmandoDescartarBorrador(true);
@@ -1905,8 +1916,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
 
           {(planAbierto.esBorradorActualizacion || planAbierto.planBaseId) && (
             <div
-              className="alert alert-info"
-              style={{ marginBottom: '0.75rem' }}
+              className="alert alert-info plan-banner-gap"
               data-testid="banner-borrador-actualizacion"
             >
               Estás editando un <strong>borrador de actualización (v{planAbierto.versionNumero ?? 2})</strong>.
@@ -1917,9 +1927,8 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
 
           {errorAccionPlan && (
             <div
-              className="alert alert-error"
+              className="alert alert-error plan-banner-gap"
               role="alert"
-              style={{ marginBottom: '0.75rem' }}
               data-testid="error-accion-plan"
             >
               {errorAccionPlan}
@@ -1928,13 +1937,13 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
 
           {confirmandoDescartarBorrador && (
             <div
-              className="card confirm-banner"
+              className="card confirm-banner confirm-banner-warning"
               role="region"
               aria-label="Confirmar descarte de borrador de actualización"
               data-testid="confirmar-descartar-borrador-modal"
             >
-              <div>
-                <h3>¿Descartar borrador de actualización?</h3>
+              <div className="confirm-banner-body">
+                <h3 className="confirm-banner-title">¿Descartar borrador de actualización?</h3>
                 <p className="card-helper">
                   Se eliminarán los cambios pendientes de esta modificación. La versión publicada
                   vigente del plan y los entrenamientos del alumno no sufrirán ningún cambio.
@@ -1943,8 +1952,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
               <div className="form-actions">
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  style={{ background: '#dc2626', borderColor: '#dc2626' }}
+                  className="btn btn-primary btn-danger-solid"
                   onClick={manejarDescartarBorradorActualizacion}
                   disabled={descartandoBorrador}
                   data-testid="confirmar-descartar-borrador-submit"
@@ -1983,13 +1991,13 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
           {/* Confirmación y vista previa antes de publicar */}
           {mostrandoConfirmacionPublicar && (
             <div
-              className="card confirm-banner"
+              className="card confirm-banner confirm-banner-accent"
               role="region"
               aria-label="Confirmar publicación del plan"
               data-testid="confirmar-publicacion-modal"
             >
-              <div>
-                <h3>
+              <div className="confirm-banner-body">
+                <h3 className="confirm-banner-title">
                   {planAbierto.esBorradorActualizacion || planAbierto.planBaseId
                     ? `Confirmar publicación de actualización (v${planAbierto.versionNumero ?? 2})`
                     : 'Vista previa y confirmación de publicación'}
@@ -2003,7 +2011,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                       en el historial. Se aplicará a los <strong>nuevos entrenamientos</strong>; las
                       sesiones ya iniciadas o finalizadas conservarán su versión original.
                     </p>
-                    <div className="form-field" style={{ marginTop: '0.75rem' }}>
+                    <div className="form-field plan-motivo-field">
                       <label htmlFor="motivo-actualizacion-plan">
                         Motivo breve de la actualización (obligatorio)
                       </label>
@@ -2028,10 +2036,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                     anteriores.
                   </p>
                 )}
-                <ul
-                  className="card-helper"
-                  style={{ marginTop: '0.5rem', marginBottom: '0.75rem' }}
-                >
+                <ul className="plan-preview-summary">
                   <li>
                     <strong>Nombre:</strong> {nombreBorrador || '(Sin definir)'}
                   </li>
@@ -2053,9 +2058,8 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
               </div>
               {errorAccionPlan && (
                 <div
-                  className="alert alert-error"
+                  className="alert alert-error plan-banner-gap-sm"
                   role="alert"
-                  style={{ marginBottom: '0.5rem' }}
                   data-testid="error-confirmar-publicacion"
                 >
                   {errorAccionPlan}
@@ -2203,16 +2207,15 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
           {/* Matriz de Prescripción Semanal por Estructura (E1, E2, E3) */}
           {modalidadBorrador === 'CIRCUITO_SEMANAL' && (
             <div
-              className="card form-stack"
-              style={{ marginTop: '1rem', background: '#f8fafc', border: '1px solid #cbd5e1' }}
+              className="plan-matrix-section form-stack"
               data-testid="matriz-prescripcion-semanal"
             >
               <div className="list-header">
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#1e293b' }}>
+                  <h3 className="plan-matrix-heading">
                     Matriz de prescripción semanal por estructura (E1, E2, E3)
                   </h3>
-                  <p className="card-helper" style={{ margin: '0.25rem 0 0' }}>
+                  <p className="card-helper plan-matrix-subheading">
                     Configurá las micropausas (entre vueltas), macropausas (al completar el bloque),
                     y la prescripción de vueltas, repeticiones/segundos y RIR por semana (1 a{' '}
                     {semanasBorradorTexto || 4}).
@@ -2220,13 +2223,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                 </div>
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-                  gap: '1rem',
-                }}
-              >
+              <div className="plan-structures-grid">
                 {configuracionesEstructuras.map((conf) => {
                   const countEjs = diasBorrador.reduce(
                     (acc, d) =>
@@ -2240,60 +2237,31 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   return (
                     <div
                       key={conf.estructura}
-                      className="card"
-                      style={{
-                        padding: '1rem',
-                        border: countEjs > 0 ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                        background: '#ffffff',
-                      }}
+                      className={`plan-structure-card ${countEjs > 0 ? 'plan-structure-card-active' : ''}`}
                       data-testid={`card-estructura-${conf.estructura}`}
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          marginBottom: '0.75rem',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <span
-                            className="status-pill pill-info"
-                            style={{ fontWeight: 700, padding: '0.2rem 0.5rem' }}
-                          >
-                            {conf.estructura}
-                          </span>
-                          <strong style={{ fontSize: '0.95rem' }}>
+                      <div className="plan-structure-card-header">
+                        <div className="plan-structure-title-group">
+                          <span className="status-pill pill-info">{conf.estructura}</span>
+                          <strong className="plan-structure-name">
                             Estructura {conf.estructura}
                           </strong>
                         </div>
                         <span
                           className={`status-pill ${countEjs > 0 ? 'pill-active' : 'pill-inactive'}`}
-                          style={{ fontSize: '0.75rem' }}
                         >
                           {countEjs} ejercicio(s)
                         </span>
                       </div>
 
                       {/* Pausas informativas de la estructura */}
-                      <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                        <div style={{ flex: 1 }}>
-                          <label
-                            style={{
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                              color: '#475569',
-                              display: 'block',
-                              marginBottom: '0.2rem',
-                            }}
-                          >
-                            Micropausa (seg)
-                          </label>
+                      <div className="plan-pauses-row">
+                        <div className="plan-pause-field">
+                          <label className="plan-pause-label">Micropausa (seg)</label>
                           <input
                             type="text"
                             inputMode="numeric"
-                            className="plan-cell-input"
-                            style={{ width: '100%', padding: '0.3rem 0.5rem', fontSize: '0.85rem' }}
+                            className="plan-cell-input plan-pause-input"
                             placeholder="Ej. 30"
                             value={conf.micropausaTexto}
                             onChange={(e) =>
@@ -2307,23 +2275,12 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                             title="Pausa recomendada entre vueltas del mismo bloque"
                           />
                         </div>
-                        <div style={{ flex: 1 }}>
-                          <label
-                            style={{
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                              color: '#475569',
-                              display: 'block',
-                              marginBottom: '0.2rem',
-                            }}
-                          >
-                            Macropausa (seg)
-                          </label>
+                        <div className="plan-pause-field">
+                          <label className="plan-pause-label">Macropausa (seg)</label>
                           <input
                             type="text"
                             inputMode="numeric"
-                            className="plan-cell-input"
-                            style={{ width: '100%', padding: '0.3rem 0.5rem', fontSize: '0.85rem' }}
+                            className="plan-cell-input plan-pause-input"
                             placeholder="Ej. 90"
                             value={conf.macropausaTexto}
                             onChange={(e) =>
@@ -2339,131 +2296,120 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                         </div>
                       </div>
 
-                      {/* Tabla semanal de prescripción */}
-                      <table className="plan-spreadsheet-table" style={{ fontSize: '0.8rem' }}>
-                        <thead>
-                          <tr>
-                            <th style={{ width: '45px', textAlign: 'center' }}>Sem.</th>
-                            <th style={{ width: '60px', textAlign: 'center' }}>Vueltas</th>
-                            <th style={{ textAlign: 'center' }}>Reps / Tiempo</th>
-                            <th style={{ width: '55px', textAlign: 'center' }}>RIR</th>
-                            <th style={{ width: '60px', textAlign: 'center' }}>Acción</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {semanasVisibles.map((sem) => (
-                            <tr key={sem.semana}>
-                              <td
-                                style={{
-                                  fontWeight: 700,
-                                  color: '#64748b',
-                                  textAlign: 'center',
-                                }}
-                              >
-                                S{sem.semana}
-                              </td>
-                              <td>
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  className="plan-cell-input"
-                                  style={{ padding: '0.25rem', textAlign: 'center' }}
-                                  placeholder="V"
-                                  value={sem.vueltasTexto}
-                                  onChange={(e) =>
-                                    actualizarPrescripcionSemanaEstructura(
-                                      conf.estructura,
-                                      sem.semana,
-                                      'vueltasTexto',
-                                      e.target.value,
-                                    )
-                                  }
-                                  data-testid={`input-vueltas-${conf.estructura}-${sem.semana}`}
-                                  title="Cantidad de vueltas (series de cada ejercicio del bloque)"
-                                />
-                              </td>
-                              <td>
-                                <div style={{ display: 'flex', gap: '0.25rem' }}>
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    className="plan-cell-input"
-                                    style={{ padding: '0.25rem', textAlign: 'center', flex: 1 }}
-                                    placeholder="Reps"
-                                    value={sem.repeticionesTexto}
-                                    onChange={(e) =>
-                                      actualizarPrescripcionSemanaEstructura(
-                                        conf.estructura,
-                                        sem.semana,
-                                        'repeticionesTexto',
-                                        e.target.value,
-                                      )
-                                    }
-                                    data-testid={`input-reps-${conf.estructura}-${sem.semana}`}
-                                    title="Repeticiones prescritas por serie"
-                                  />
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    className="plan-cell-input"
-                                    style={{ padding: '0.25rem', textAlign: 'center', flex: 1 }}
-                                    placeholder="Seg"
-                                    value={sem.segundosTexto}
-                                    onChange={(e) =>
-                                      actualizarPrescripcionSemanaEstructura(
-                                        conf.estructura,
-                                        sem.semana,
-                                        'segundosTexto',
-                                        e.target.value,
-                                      )
-                                    }
-                                    data-testid={`input-segs-${conf.estructura}-${sem.semana}`}
-                                    title="Segundos prescritos por serie"
-                                  />
-                                </div>
-                              </td>
-                              <td>
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  className="plan-cell-input"
-                                  style={{ padding: '0.25rem', textAlign: 'center' }}
-                                  placeholder="RIR"
-                                  value={sem.rirObjetivoTexto}
-                                  onChange={(e) =>
-                                    actualizarPrescripcionSemanaEstructura(
-                                      conf.estructura,
-                                      sem.semana,
-                                      'rirObjetivoTexto',
-                                      e.target.value,
-                                    )
-                                  }
-                                  data-testid={`input-rir-${conf.estructura}-${sem.semana}`}
-                                  title="RIR objetivo (opcional para repeticiones)"
-                                />
-                              </td>
-                              <td style={{ textAlign: 'center' }}>
-                                {sem.semana > 1 ? (
-                                  <button
-                                    type="button"
-                                    className="plan-btn-mini"
-                                    style={{ fontSize: '0.7rem', padding: '0.2rem 0.4rem' }}
-                                    onClick={() =>
-                                      copiarSemanaAnteriorEstructura(conf.estructura, sem.semana)
-                                    }
-                                    data-testid={`btn-copiar-semana-${conf.estructura}-${sem.semana}`}
-                                    title={`Copiar prescripción de Semana ${sem.semana - 1} a Semana ${sem.semana}`}
-                                  >
-                                    📋 S{sem.semana - 1}
-                                  </button>
-                                ) : (
-                                  <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>—</span>
-                                )}
-                              </td>
+                      {/* Tabla semanal de prescripción (scroll propio en móvil, sin desbordar página) */}
+                      <div className="plan-matrix-wrapper">
+                        <table className="plan-matrix-table">
+                          <thead>
+                            <tr>
+                              <th className="col-sem">Sem.</th>
+                              <th className="col-vueltas">Vueltas</th>
+                              <th>Reps / Tiempo</th>
+                              <th className="col-rir">RIR</th>
+                              <th className="col-accion">Acción</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody>
+                            {semanasVisibles.map((sem) => (
+                              <tr key={sem.semana}>
+                                <td className="matrix-sem-cell">S{sem.semana}</td>
+                                <td>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    className="plan-cell-input matrix-input"
+                                    placeholder="V"
+                                    value={sem.vueltasTexto}
+                                    onChange={(e) =>
+                                      actualizarPrescripcionSemanaEstructura(
+                                        conf.estructura,
+                                        sem.semana,
+                                        'vueltasTexto',
+                                        e.target.value,
+                                      )
+                                    }
+                                    data-testid={`input-vueltas-${conf.estructura}-${sem.semana}`}
+                                    title="Cantidad de vueltas (series de cada ejercicio del bloque)"
+                                  />
+                                </td>
+                                <td>
+                                  <div className="matrix-reps-pair">
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      className="plan-cell-input matrix-input"
+                                      placeholder="Reps"
+                                      value={sem.repeticionesTexto}
+                                      onChange={(e) =>
+                                        actualizarPrescripcionSemanaEstructura(
+                                          conf.estructura,
+                                          sem.semana,
+                                          'repeticionesTexto',
+                                          e.target.value,
+                                        )
+                                      }
+                                      data-testid={`input-reps-${conf.estructura}-${sem.semana}`}
+                                      title="Repeticiones prescritas por serie"
+                                    />
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      className="plan-cell-input matrix-input"
+                                      placeholder="Seg"
+                                      value={sem.segundosTexto}
+                                      onChange={(e) =>
+                                        actualizarPrescripcionSemanaEstructura(
+                                          conf.estructura,
+                                          sem.semana,
+                                          'segundosTexto',
+                                          e.target.value,
+                                        )
+                                      }
+                                      data-testid={`input-segs-${conf.estructura}-${sem.semana}`}
+                                      title="Segundos prescritos por serie"
+                                    />
+                                  </div>
+                                </td>
+                                <td>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    className="plan-cell-input matrix-input"
+                                    placeholder="RIR"
+                                    value={sem.rirObjetivoTexto}
+                                    onChange={(e) =>
+                                      actualizarPrescripcionSemanaEstructura(
+                                        conf.estructura,
+                                        sem.semana,
+                                        'rirObjetivoTexto',
+                                        e.target.value,
+                                      )
+                                    }
+                                    data-testid={`input-rir-${conf.estructura}-${sem.semana}`}
+                                    title="RIR objetivo (opcional para repeticiones)"
+                                  />
+                                </td>
+                                <td className="matrix-action-cell">
+                                  {sem.semana > 1 ? (
+                                    <button
+                                      type="button"
+                                      className="plan-btn-mini matrix-copy-btn"
+                                      onClick={() =>
+                                        copiarSemanaAnteriorEstructura(conf.estructura, sem.semana)
+                                      }
+                                      data-testid={`btn-copiar-semana-${conf.estructura}-${sem.semana}`}
+                                      title={`Copiar prescripción de Semana ${sem.semana - 1} a Semana ${sem.semana}`}
+                                    >
+                                      📋 S{sem.semana - 1}
+                                    </button>
+                                  ) : (
+                                    <span className="matrix-dash">—</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   );
                 })}
@@ -2562,26 +2508,13 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                       <div className="plan-day-card-body">
                         {dia.calentamiento.length > 0 && (
                           <div
-                            style={{
-                              background: '#fffbeb',
-                              border: '1px solid #fde68a',
-                              borderRadius: '0.45rem',
-                              padding: '0.5rem 0.65rem',
-                              marginBottom: '0.6rem',
-                            }}
+                            className="plan-day-warmup-preview"
                             data-testid={`resumen-calentamiento-dia-${idxDia + 1}`}
                           >
-                            <div
-                              style={{
-                                fontSize: '0.75rem',
-                                fontWeight: 700,
-                                color: '#92400e',
-                                marginBottom: '0.25rem',
-                              }}
-                            >
+                            <div className="plan-day-warmup-preview-title">
                               Calentamiento ({dia.calentamiento.length})
                             </div>
-                            <ul className="plan-day-ex-list" style={{ margin: 0 }}>
+                            <ul className="plan-day-ex-list plan-day-ex-list-flush">
                               {dia.calentamiento.map((cal, idxCal) => (
                                 <li key={cal.id} className="plan-day-ex-item">
                                   <span className="plan-day-ex-name">
@@ -2664,6 +2597,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   {/* Selector rápido y botón para compatibilidad con pruebas de integración */}
                   <select
                     id={`select-ejercicio-dia-${indiceDiaActivo + 1}`}
+                    className="select-input plan-toolbar-select"
                     value={
                       ejercicioSeleccionadoPorDia[diaActivo.id] || (catalogoActivo[0]?.id ?? '')
                     }
@@ -2674,7 +2608,6 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                       }))
                     }
                     data-testid={`select-ejercicio-dia-${indiceDiaActivo + 1}`}
-                    style={{ fontSize: '0.82rem', padding: '0.35rem 0.5rem', maxWidth: '180px' }}
                   >
                     {catalogoActivo.length === 0 ? (
                       <option value="">Catálogo sin ejercicios</option>
@@ -2699,16 +2632,12 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
 
                   {modalidadBorrador === 'CIRCUITO_SEMANAL' && (
                     <select
+                      className="select-input plan-toolbar-select-sm"
                       value={bloqueDestinoOcurrencia}
                       onChange={(e) =>
                         setBloqueDestinoOcurrencia(e.target.value as BloqueEstructura)
                       }
                       data-testid="select-bloque-destino"
-                      style={{
-                        fontSize: '0.82rem',
-                        padding: '0.35rem 0.5rem',
-                        maxWidth: '120px',
-                      }}
                       title="Bloque al que se incorporará el ejercicio"
                     >
                       <option value="E1">Bloque E1</option>
@@ -2767,13 +2696,10 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
               >
                 <div className="plan-warmup-header">
                   <div>
-                    <strong style={{ color: '#92400e', fontSize: '0.95rem' }}>
+                    <strong className="plan-warmup-title">
                       Calentamiento (opcional) • {diaActivo.calentamiento.length} ejercicio(s)
                     </strong>
-                    <p
-                      className="card-helper"
-                      style={{ margin: '0.15rem 0 0 0', color: '#92400e', fontSize: '0.8rem' }}
-                    >
+                    <p className="card-helper plan-warmup-subtitle">
                       Prescripción fija para todas las semanas. No pertenece a E1/E2/E3 ni requiere
                       carga ni RIR.
                     </p>
@@ -2789,7 +2715,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                 </div>
 
                 {diaActivo.calentamiento.length === 0 ? (
-                  <p className="card-helper" style={{ margin: 0, color: '#92400e' }}>
+                  <p className="card-helper plan-warmup-empty">
                     Sin ejercicios de calentamiento en el Día {indiceDiaActivo + 1}. Podés agregar
                     ejercicios opcionales desde el catálogo compartido.
                   </p>
@@ -2982,29 +2908,11 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
               {/* Barra de selector de semana para previsualizar prescripción en la planilla */}
               {modalidadBorrador === 'CIRCUITO_SEMANAL' && diaActivo.ocurrencias.length > 0 && (
                 <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '0.5rem 0.75rem',
-                    marginBottom: '0.75rem',
-                    background: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '6px',
-                    flexWrap: 'wrap',
-                    gap: '0.5rem',
-                  }}
+                  className="plan-week-preview-bar"
                   data-testid="selector-semana-vista-previa"
                 >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>
+                  <div className="plan-week-preview-controls">
+                    <span className="plan-week-preview-label">
                       Semana a previsualizar en planilla:
                     </span>
                     {Array.from(
@@ -3014,12 +2922,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                       <button
                         key={numSem}
                         type="button"
-                        className={`btn btn-sm ${semanaVisualizadaBorrador === numSem ? 'btn-primary' : 'btn-secondary'}`}
-                        style={{
-                          padding: '0.2rem 0.65rem',
-                          fontSize: '0.8rem',
-                          fontWeight: semanaVisualizadaBorrador === numSem ? 700 : 500,
-                        }}
+                        className={`btn btn-sm plan-week-pill-btn ${semanaVisualizadaBorrador === numSem ? 'btn-primary' : 'btn-secondary'}`}
                         onClick={() => setSemanaVisualizadaBorrador(numSem)}
                         data-testid={`btn-semana-borrador-${numSem}`}
                       >
@@ -3027,7 +2930,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                       </button>
                     ))}
                   </div>
-                  <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                  <span className="plan-week-preview-note">
                     Vueltas, repeticiones/tiempo y RIR se configuran en la matriz semanal superior.
                   </span>
                 </div>
@@ -3169,16 +3072,6 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                                     return (
                                       <span
                                         className="plan-badge-pending"
-                                        style={{
-                                          background: '#fef3c7',
-                                          color: '#92400e',
-                                          border: '1px solid #fde68a',
-                                          padding: '0.25rem 0.5rem',
-                                          borderRadius: '4px',
-                                          fontSize: '0.8rem',
-                                          fontWeight: 600,
-                                          display: 'inline-block',
-                                        }}
                                         data-testid={`prescripcion-pendiente-${indiceDiaActivo + 1}-${idxOc + 1}`}
                                       >
                                         Pendiente de configurar
@@ -3193,16 +3086,6 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                                   return (
                                     <span
                                       className="plan-badge-inherited"
-                                      style={{
-                                        background: '#e0f2fe',
-                                        color: '#0369a1',
-                                        border: '1px solid #bae6fd',
-                                        padding: '0.25rem 0.5rem',
-                                        borderRadius: '4px',
-                                        fontSize: '0.82rem',
-                                        fontWeight: 600,
-                                        display: 'inline-block',
-                                      }}
                                       data-testid={`prescripcion-heredada-${indiceDiaActivo + 1}-${idxOc + 1}`}
                                     >
                                       {textoPrescripcion}
@@ -3458,12 +3341,13 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                 <div className="plan-modal-body">
                   {/* Destino de incorporación dentro del modal */}
                   <div className="plan-modal-dest-bar" data-testid="destino-modal-catalogo-bar">
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>
+                    <span className="plan-modal-dest-label">
                       Destino: Día {diasBorrador.findIndex((d) => d.id === modalCatalogoDiaId) + 1}{' '}
                       →
                     </span>
                     <select
                       aria-label="Destino de incorporación"
+                      className="select-input plan-modal-dest-select"
                       value={destinoModalCatalogo}
                       onChange={(e) => {
                         const val = e.target.value as 'CALENTAMIENTO' | BloqueEstructura;
@@ -3473,12 +3357,6 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                         }
                       }}
                       data-testid="select-destino-modal-catalogo"
-                      style={{
-                        fontSize: '0.85rem',
-                        fontWeight: 600,
-                        padding: '0.35rem 0.65rem',
-                        minWidth: '180px',
-                      }}
                     >
                       <option value="CALENTAMIENTO">Calentamiento</option>
                       {modalidadBorrador === 'CIRCUITO_SEMANAL' ? (
@@ -3727,20 +3605,13 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
 
                   {modalInfoEjercicio.videoUrlEmbed && (
                     <div
-                      style={{
-                        borderRadius: '0.5rem',
-                        overflow: 'hidden',
-                        background: '#000000',
-                        marginTop: '0.5rem',
-                      }}
+                      className="video-embed-container modal-video-wrapper"
                       data-testid="reproductor-video-borrador-modal"
                     >
                       <iframe
                         title={`Video de ${modalInfoEjercicio.nombre}`}
                         src={modalInfoEjercicio.videoUrlEmbed}
-                        width="100%"
-                        height="320"
-                        style={{ border: 0, display: 'block' }}
+                        className="video-embed-iframe"
                         allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
                       />
@@ -3873,14 +3744,8 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
 
           {avisoSesionEnCurso && (
             <div
-              className="alert alert-warning"
+              className="alert alert-warning plan-banner-gap"
               role="status"
-              style={{
-                background: '#fffbeb',
-                border: '1px solid #f59e0b',
-                color: '#92400e',
-                marginBottom: '0.75rem',
-              }}
               data-testid="aviso-sesion-en-curso-actualizacion"
             >
               <strong>Aviso sobre entrenamiento en curso:</strong> {avisoSesionEnCurso.mensaje}
@@ -3966,10 +3831,13 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                       <tbody>
                         {dia.calentamiento!.map((cal) => (
                           <tr key={cal.id}>
-                            <td style={{ textAlign: 'center', fontWeight: 700, color: '#92400e' }}>
+                            <td
+                              data-label="#"
+                              style={{ textAlign: 'center', fontWeight: 700, color: '#92400e' }}
+                            >
                               {cal.orden}
                             </td>
-                            <td>
+                            <td data-label="Ejercicio">
                               <div className="plan-cell-ex">
                                 <span className="plan-cell-ex-name">{cal.nombreEjercicio}</span>
                                 <div className="plan-cell-ex-badges">
@@ -3978,25 +3846,28 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                                   </span>
                                 </div>
                                 {cal.indicaciones && (
-                                  <p
-                                    className="card-helper"
-                                    style={{ margin: '0.2rem 0 0 0', fontSize: '0.78rem' }}
-                                  >
+                                  <p className="card-helper plan-cell-indicaciones">
                                     {cal.indicaciones}
                                   </p>
                                 )}
                               </div>
                             </td>
-                            <td style={{ textAlign: 'center', fontWeight: 600 }}>
+                            <td
+                              data-label="Series"
+                              style={{ textAlign: 'center', fontWeight: 600 }}
+                            >
                               {cal.cantidadSeries}
                             </td>
-                            <td style={{ textAlign: 'center', fontWeight: 600 }}>
+                            <td
+                              data-label="Reps / Tiempo"
+                              style={{ textAlign: 'center', fontWeight: 600 }}
+                            >
                               {cal.modalidad === 'REPETICIONES'
                                 ? `${cal.repeticionesPrescritas} reps`
                                 : `${cal.segundosPrescritos} seg`}
                             </td>
-                            <td>{cal.notaCalentamiento || '—'}</td>
-                            <td style={{ textAlign: 'center' }}>
+                            <td data-label="Indicación">{cal.notaCalentamiento || '—'}</td>
+                            <td data-label="Acciones" style={{ textAlign: 'center' }}>
                               <button
                                 type="button"
                                 className="plan-btn-mini plan-btn-mini-info"
@@ -4185,20 +4056,11 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                     </div>
                   )}
                   {modalInfoEjercicio.videoUrlEmbed && (
-                    <div
-                      style={{
-                        borderRadius: '0.5rem',
-                        overflow: 'hidden',
-                        background: '#000000',
-                        marginTop: '0.5rem',
-                      }}
-                    >
+                    <div className="video-embed-container modal-video-wrapper">
                       <iframe
                         title={`Video de ${modalInfoEjercicio.nombre}`}
                         src={modalInfoEjercicio.videoUrlEmbed}
-                        width="100%"
-                        height="320"
-                        style={{ border: 0, display: 'block' }}
+                        className="video-embed-iframe"
                         allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
                       />

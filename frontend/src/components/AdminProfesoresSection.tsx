@@ -5,6 +5,16 @@ interface AdminProfesoresSectionProps {
   onSesionExpirada: (mensaje: string) => void;
 }
 
+function obtenerIniciales(nombre: string): string {
+  const partes = nombre
+    .trim()
+    .split(/\s+/)
+    .filter((p) => p.length > 0);
+  if (partes.length === 0) return 'P';
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
+
 export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
   onSesionExpirada,
 }) => {
@@ -225,13 +235,32 @@ export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
     }
   };
 
+  const profesoresActivosCount = profesores.filter((p) => p.estado === 'ACTIVA').length;
+  const profesoresInactivosCount = profesores.length - profesoresActivosCount;
+
   return (
     <section className="section-container" aria-labelledby="titulo-profesores">
       <div className="section-header">
+        <div className="badge-system">Panel de Administración • Profesores</div>
         <h1 id="titulo-profesores">Administración de Profesores</h1>
         <p className="subtitle">
           Registrá, actualizá y administrá el estado de las cuentas de profesores del gimnasio.
         </p>
+      </div>
+
+      <div className="admin-kpi-grid" aria-label="Resumen de cuentas de profesores">
+        <div className="kpi-card">
+          <span className="kpi-label">Total de profesores</span>
+          <strong className="kpi-value">{profesores.length}</strong>
+        </div>
+        <div className="kpi-card kpi-card-ok">
+          <span className="kpi-label">Cuentas activas</span>
+          <strong className="kpi-value">{profesoresActivosCount}</strong>
+        </div>
+        <div className="kpi-card kpi-card-muted">
+          <span className="kpi-label">Cuentas inactivas</span>
+          <strong className="kpi-value">{profesoresInactivosCount}</strong>
+        </div>
       </div>
 
       {mensajeProfesor && (
@@ -246,13 +275,13 @@ export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
 
       {confirmacionEstado && (
         <div
-          className="card confirm-banner"
+          className={`card confirm-banner ${confirmacionEstado.nuevoEstado === 'INACTIVA' ? 'confirm-banner-warning' : 'confirm-banner-accent'}`}
           role="region"
           aria-label="Confirmar cambio de estado del profesor"
           data-testid="confirm-profesor-state-banner"
         >
-          <div>
-            <strong>
+          <div className="confirm-banner-body">
+            <strong className="confirm-banner-title">
               {confirmacionEstado.nuevoEstado === 'INACTIVA'
                 ? `¿Confirmás desactivar al profesor "${confirmacionEstado.profesor.nombre}"?`
                 : `¿Confirmás reactivar al profesor "${confirmacionEstado.profesor.nombre}"?`}
@@ -290,14 +319,16 @@ export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
         <div className="admin-forms-col">
           <form
             onSubmit={manejarCrearProfesor}
-            className="card form-stack"
+            className="card form-stack admin-form-card"
             noValidate
             data-testid="create-profesor-form"
           >
-            <h2>Registrar nuevo profesor</h2>
-            <p className="card-helper">
-              La cuenta se creará activa con rol fijo Profesor y contraseña protegida.
-            </p>
+            <div className="card-heading-group">
+              <h2>Registrar nuevo profesor</h2>
+              <p className="card-helper">
+                La cuenta se creará activa con rol fijo Profesor y contraseña protegida.
+              </p>
+            </div>
 
             <div className="form-field">
               <label htmlFor="nuevo-profesor-nombre">Nombre completo (1 a 100 caracteres)</label>
@@ -357,10 +388,15 @@ export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
               noValidate
               data-testid="edit-profesor-form"
             >
-              <h2>Editar identidad del profesor</h2>
-              <p className="card-helper">
-                Modificando datos de <strong>{profesorEnEdicion.nombre}</strong>.
-              </p>
+              <div className="card-heading-group">
+                <div className="list-header">
+                  <h2>Editar identidad del profesor</h2>
+                  <span className="status-pill pill-info">Edición</span>
+                </div>
+                <p className="card-helper">
+                  Modificando datos de <strong>{profesorEnEdicion.nombre}</strong>.
+                </p>
+              </div>
 
               {mensajeEditarProfesor && (
                 <div
@@ -452,59 +488,70 @@ export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
             </div>
           ) : (
             <ul className="profesor-list" data-testid="profesores-list">
-              {profesores.map((prof) => (
-                <li
-                  key={prof.id}
-                  className="profesor-item"
-                  data-testid={`profesor-item-${prof.id}`}
-                >
-                  <div className="profesor-info">
-                    <div className="profesor-title-row">
-                      <span className="profesor-name">{prof.nombre}</span>
+              {profesores.map((prof) => {
+                const enEdicion = profesorEnEdicion?.id === prof.id;
+                return (
+                  <li
+                    key={prof.id}
+                    className={`profesor-item ${enEdicion ? 'item-active' : ''}`}
+                    data-testid={`profesor-item-${prof.id}`}
+                  >
+                    <div className="entity-identity-row">
                       <span
-                        className={`status-pill ${prof.estado === 'ACTIVA' ? 'pill-active' : 'pill-inactive'}`}
-                        data-testid={`profesor-status-${prof.id}`}
+                        className={`entity-avatar ${prof.estado === 'ACTIVA' ? '' : 'entity-avatar-inactive'}`}
+                        aria-hidden="true"
                       >
-                        {prof.estado}
+                        {obtenerIniciales(prof.nombre)}
                       </span>
+                      <div className="profesor-info">
+                        <div className="profesor-title-row">
+                          <span className="profesor-name">{prof.nombre}</span>
+                          <span
+                            className={`status-pill ${prof.estado === 'ACTIVA' ? 'pill-active' : 'pill-inactive'}`}
+                            data-testid={`profesor-status-${prof.id}`}
+                          >
+                            {prof.estado}
+                          </span>
+                        </div>
+                        <span className="profesor-email">{prof.correo}</span>
+                      </div>
                     </div>
-                    <span className="profesor-email">{prof.correo}</span>
-                  </div>
-                  <div className="profesor-actions">
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => iniciarEdicionProfesor(prof)}
-                      data-testid={`edit-profesor-${prof.id}`}
-                    >
-                      Editar datos
-                    </button>
-                    {prof.estado === 'ACTIVA' ? (
+                    <div className="profesor-actions">
                       <button
                         type="button"
-                        className="btn btn-outline btn-sm"
-                        onClick={() =>
-                          setConfirmacionEstado({ profesor: prof, nuevoEstado: 'INACTIVA' })
-                        }
-                        data-testid={`deactivate-profesor-${prof.id}`}
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => iniciarEdicionProfesor(prof)}
+                        data-testid={`edit-profesor-${prof.id}`}
                       >
-                        Desactivar
+                        Editar datos
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() =>
-                          setConfirmacionEstado({ profesor: prof, nuevoEstado: 'ACTIVA' })
-                        }
-                        data-testid={`reactivate-profesor-${prof.id}`}
-                      >
-                        Reactivar
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
+                      {prof.estado === 'ACTIVA' ? (
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() =>
+                            setConfirmacionEstado({ profesor: prof, nuevoEstado: 'INACTIVA' })
+                          }
+                          data-testid={`deactivate-profesor-${prof.id}`}
+                        >
+                          Desactivar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() =>
+                            setConfirmacionEstado({ profesor: prof, nuevoEstado: 'ACTIVA' })
+                          }
+                          data-testid={`reactivate-profesor-${prof.id}`}
+                        >
+                          Reactivar
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
