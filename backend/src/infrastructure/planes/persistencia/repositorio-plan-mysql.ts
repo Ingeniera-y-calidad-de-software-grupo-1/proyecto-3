@@ -93,6 +93,12 @@ export class RepositorioPlanMysql implements RepositorioPlan {
 
     const entidadPlan = this.repoPlan.create({
       id: plan.id,
+      seriePlanId: plan.seriePlanId,
+      versionNumero: plan.versionNumero,
+      planBaseId: plan.planBaseId,
+      reemplazadoPorPlanId: plan.reemplazadoPorPlanId,
+      reemplazadoEn: plan.reemplazadoEn,
+      motivoActualizacion: plan.motivoActualizacion,
       alumnoId: plan.alumnoId,
       autorId: plan.autorId,
       estado: plan.estado,
@@ -241,6 +247,55 @@ export class RepositorioPlanMysql implements RepositorioPlan {
     return this.reconstruirAgregado(filaPlan);
   }
 
+  public async buscarBorradorActualizacionPorSerie(
+    seriePlanId: string,
+  ): Promise<PlanEntrenamiento | null> {
+    const filaPlan = await this.repoPlan
+      .createQueryBuilder('p')
+      .where('p.serie_plan_id = :seriePlanId', { seriePlanId })
+      .andWhere('p.estado = :estado', { estado: EstadoPlan.BORRADOR })
+      .andWhere('p.plan_base_id IS NOT NULL')
+      .orderBy('p.creado_en', 'DESC')
+      .getOne();
+    if (!filaPlan) {
+      return null;
+    }
+    return this.reconstruirAgregado(filaPlan);
+  }
+
+  public async buscarVersionVigentePorSerie(
+    seriePlanId: string,
+  ): Promise<PlanEntrenamiento | null> {
+    const filaPlan = await this.repoPlan
+      .createQueryBuilder('p')
+      .where('p.serie_plan_id = :seriePlanId', { seriePlanId })
+      .andWhere('p.estado = :estado', { estado: EstadoPlan.PUBLICADO })
+      .andWhere('p.reemplazado_por_plan_id IS NULL')
+      .orderBy('p.version_numero', 'DESC')
+      .getOne();
+    if (!filaPlan) {
+      return null;
+    }
+    return this.reconstruirAgregado(filaPlan);
+  }
+
+  public async eliminarBorrador(planId: string): Promise<void> {
+    const diasPrevios = await this.repoDia.find({ where: { planId } });
+    if (diasPrevios.length > 0) {
+      const idsDiasPrevios = diasPrevios.map((d) => d.id);
+      await this.repoCalentamiento.delete({ diaPlanId: In(idsDiasPrevios) });
+      await this.repoOcurrencia.delete({ diaPlanId: In(idsDiasPrevios) });
+      await this.repoDia.delete({ planId });
+    }
+    if (this.repoSemanaPrescripcion) {
+      await this.repoSemanaPrescripcion.delete({ planId });
+    }
+    if (this.repoEstructuraConfig) {
+      await this.repoEstructuraConfig.delete({ planId });
+    }
+    await this.repoPlan.delete({ id: planId, estado: EstadoPlan.BORRADOR });
+  }
+
   public async listarPublicadosPorAlumno(alumnoId: string): Promise<PlanEntrenamiento[]> {
     const filasPlanes = await this.repoPlan.find({
       where: { alumnoId, estado: EstadoPlan.PUBLICADO },
@@ -305,8 +360,23 @@ export class RepositorioPlanMysql implements RepositorioPlan {
         condicionVigencia = vig.condicionVigencia(opciones.fechaActualArgentina);
       }
 
+      const esBorradorActualizacion = estado === EstadoPlan.BORRADOR && fila.planBaseId !== null;
+      const esVersionAnterior =
+        estado === EstadoPlan.PUBLICADO && fila.reemplazadoPorPlanId !== null;
+      const esVersionVigente =
+        estado === EstadoPlan.PUBLICADO && fila.reemplazadoPorPlanId === null;
+
       return {
         id: fila.id,
+        seriePlanId: fila.seriePlanId ?? fila.id,
+        versionNumero: fila.versionNumero ?? 1,
+        planBaseId: fila.planBaseId ?? null,
+        reemplazadoPorPlanId: fila.reemplazadoPorPlanId ?? null,
+        reemplazadoEn: fila.reemplazadoEn ? fila.reemplazadoEn.toISOString() : null,
+        motivoActualizacion: fila.motivoActualizacion ?? null,
+        esBorradorActualizacion,
+        esVersionVigente,
+        esVersionAnterior,
         alumnoId: fila.alumnoId,
         autorId: fila.autorId,
         autorNombre: autoresPorId.get(fila.autorId) ?? 'Profesor',
@@ -553,8 +623,24 @@ export class RepositorioPlanMysql implements RepositorioPlan {
       });
     }
 
+    const esBorradorActualizacion =
+      estado === EstadoPlan.BORRADOR && filaPlan.planBaseId !== null;
+    const esVersionAnterior =
+      estado === EstadoPlan.PUBLICADO && filaPlan.reemplazadoPorPlanId !== null;
+    const esVersionVigente =
+      estado === EstadoPlan.PUBLICADO && filaPlan.reemplazadoPorPlanId === null;
+
     return {
       id: filaPlan.id,
+      seriePlanId: filaPlan.seriePlanId ?? filaPlan.id,
+      versionNumero: filaPlan.versionNumero ?? 1,
+      planBaseId: filaPlan.planBaseId ?? null,
+      reemplazadoPorPlanId: filaPlan.reemplazadoPorPlanId ?? null,
+      reemplazadoEn: filaPlan.reemplazadoEn ? filaPlan.reemplazadoEn.toISOString() : null,
+      motivoActualizacion: filaPlan.motivoActualizacion ?? null,
+      esBorradorActualizacion,
+      esVersionVigente,
+      esVersionAnterior,
       alumnoId: filaPlan.alumnoId,
       autorId: filaPlan.autorId,
       autorNombre: autor?.nombre ?? 'Profesor',
@@ -774,6 +860,12 @@ export class RepositorioPlanMysql implements RepositorioPlan {
 
     return PlanEntrenamiento.reconstruir({
       id: filaPlan.id,
+      seriePlanId: filaPlan.seriePlanId ?? filaPlan.id,
+      versionNumero: filaPlan.versionNumero ?? 1,
+      planBaseId: filaPlan.planBaseId ?? null,
+      reemplazadoPorPlanId: filaPlan.reemplazadoPorPlanId ?? null,
+      reemplazadoEn: filaPlan.reemplazadoEn ?? null,
+      motivoActualizacion: filaPlan.motivoActualizacion ?? null,
       alumnoId: filaPlan.alumnoId,
       autorId: filaPlan.autorId,
       estado,

@@ -43,7 +43,9 @@ import {
   UnidadDeTrabajo,
 } from '../../application/identidad/contratos/unidad-de-trabajo.interface';
 import { VERIFICADOR_ASIGNACIONES_PROFESOR } from '../../application/identidad/contratos/verificador-asignaciones-profesor.interface';
+import { CrearBorradorActualizacionPlanUseCase } from '../../application/planes/casos-uso/crear-borrador-actualizacion-plan.use-case';
 import { CrearBorradorPlanUseCase } from '../../application/planes/casos-uso/crear-borrador-plan.use-case';
+import { DescartarBorradorActualizacionUseCase } from '../../application/planes/casos-uso/descartar-borrador-actualizacion.use-case';
 import { GuardarBorradorPlanUseCase } from '../../application/planes/casos-uso/guardar-borrador-plan.use-case';
 import { ListarMisPlanesAlumnoUseCase } from '../../application/planes/casos-uso/listar-mis-planes-alumno.use-case';
 import { ListarPlanesAlumnoProfesorUseCase } from '../../application/planes/casos-uso/listar-planes-alumno-profesor.use-case';
@@ -57,8 +59,10 @@ import { IniciarEntrenamientoUseCase } from '../../application/sesiones/casos-us
 import { RegistrarEncuestaWellnessUseCase } from '../../application/sesiones/casos-uso/registrar-encuesta-wellness.use-case';
 import { ListarMisSesionesAlumnoUseCase } from '../../application/sesiones/casos-uso/listar-mis-sesiones-alumno.use-case';
 import { ListarSesionesAlumnoProfesorUseCase } from '../../application/sesiones/casos-uso/listar-sesiones-alumno-profesor.use-case';
+import { ObtenerEstadoDiasPlanAlumnoUseCase } from '../../application/sesiones/casos-uso/obtener-estado-dias-plan-alumno.use-case';
 import { ObtenerMiSesionAlumnoUseCase } from '../../application/sesiones/casos-uso/obtener-mi-sesion-alumno.use-case';
 import { ObtenerMiSesionEnCursoUseCase } from '../../application/sesiones/casos-uso/obtener-mi-sesion-en-curso.use-case';
+import { ObtenerSeguimientoPlanProfesorUseCase } from '../../application/sesiones/casos-uso/obtener-seguimiento-plan-profesor.use-case';
 import { ObtenerSesionProfesorUseCase } from '../../application/sesiones/casos-uso/obtener-sesion-profesor.use-case';
 import { EditarMedicionCorporalUseCase } from '../../application/mediciones/casos-uso/editar-medicion-corporal.use-case';
 import { EliminarMedicionCorporalUseCase } from '../../application/mediciones/casos-uso/eliminar-medicion-corporal.use-case';
@@ -369,6 +373,17 @@ export class IdentidadModule {
         inject: [UNIDAD_DE_TRABAJO, RELOJ_SISTEMA],
       },
       {
+        provide: CrearBorradorActualizacionPlanUseCase,
+        useFactory: (uow: UnidadDeTrabajo, generador: GeneradorIdentidad, reloj: RelojSistema) =>
+          new CrearBorradorActualizacionPlanUseCase(uow, generador, reloj),
+        inject: [UNIDAD_DE_TRABAJO, GENERADOR_IDENTIDAD, RELOJ_SISTEMA],
+      },
+      {
+        provide: DescartarBorradorActualizacionUseCase,
+        useFactory: (uow: UnidadDeTrabajo) => new DescartarBorradorActualizacionUseCase(uow),
+        inject: [UNIDAD_DE_TRABAJO],
+      },
+      {
         provide: ListarPlanesAlumnoProfesorUseCase,
         useFactory: (
           repoCuenta: RepositorioCuenta,
@@ -426,8 +441,20 @@ export class IdentidadModule {
           repoCuenta: RepositorioCuenta,
           repoAlumno: RepositorioAlumno,
           repoSesionEntrenamiento: RepositorioSesionEntrenamiento,
-        ) => new ObtenerMiSesionEnCursoUseCase(repoCuenta, repoAlumno, repoSesionEntrenamiento),
-        inject: [REPOSITORIO_CUENTA, REPOSITORIO_ALUMNO, REPOSITORIO_SESION_ENTRENAMIENTO],
+          repoPlan: RepositorioPlan,
+        ) =>
+          new ObtenerMiSesionEnCursoUseCase(
+            repoCuenta,
+            repoAlumno,
+            repoSesionEntrenamiento,
+            repoPlan,
+          ),
+        inject: [
+          REPOSITORIO_CUENTA,
+          REPOSITORIO_ALUMNO,
+          REPOSITORIO_SESION_ENTRENAMIENTO,
+          REPOSITORIO_PLAN,
+        ],
       },
       {
         provide: GuardarAvanceSesionUseCase,
@@ -466,6 +493,27 @@ export class IdentidadModule {
         inject: [REPOSITORIO_CUENTA, REPOSITORIO_ALUMNO, REPOSITORIO_SESION_ENTRENAMIENTO],
       },
       {
+        provide: ObtenerEstadoDiasPlanAlumnoUseCase,
+        useFactory: (
+          repoCuenta: RepositorioCuenta,
+          repoAlumno: RepositorioAlumno,
+          repoPlan: RepositorioPlan,
+          repoSesionEntrenamiento: RepositorioSesionEntrenamiento,
+        ) =>
+          new ObtenerEstadoDiasPlanAlumnoUseCase(
+            repoCuenta,
+            repoAlumno,
+            repoPlan,
+            repoSesionEntrenamiento,
+          ),
+        inject: [
+          REPOSITORIO_CUENTA,
+          REPOSITORIO_ALUMNO,
+          REPOSITORIO_PLAN,
+          REPOSITORIO_SESION_ENTRENAMIENTO,
+        ],
+      },
+      {
         provide: ListarSesionesAlumnoProfesorUseCase,
         useFactory: (
           repoCuenta: RepositorioCuenta,
@@ -483,6 +531,27 @@ export class IdentidadModule {
           repoSesionEntrenamiento: RepositorioSesionEntrenamiento,
         ) => new ObtenerSesionProfesorUseCase(repoCuenta, repoAlumno, repoSesionEntrenamiento),
         inject: [REPOSITORIO_CUENTA, REPOSITORIO_ALUMNO, REPOSITORIO_SESION_ENTRENAMIENTO],
+      },
+      {
+        provide: ObtenerSeguimientoPlanProfesorUseCase,
+        useFactory: (
+          repoCuenta: RepositorioCuenta,
+          repoAlumno: RepositorioAlumno,
+          repoPlan: RepositorioPlan,
+          repoSesionEntrenamiento: RepositorioSesionEntrenamiento,
+        ) =>
+          new ObtenerSeguimientoPlanProfesorUseCase(
+            repoCuenta,
+            repoAlumno,
+            repoPlan,
+            repoSesionEntrenamiento,
+          ),
+        inject: [
+          REPOSITORIO_CUENTA,
+          REPOSITORIO_ALUMNO,
+          REPOSITORIO_PLAN,
+          REPOSITORIO_SESION_ENTRENAMIENTO,
+        ],
       },
       {
         provide: RegistrarMedicionCorporalUseCase,

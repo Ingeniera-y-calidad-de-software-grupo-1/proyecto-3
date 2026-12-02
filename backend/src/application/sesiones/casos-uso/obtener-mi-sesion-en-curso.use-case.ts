@@ -2,6 +2,7 @@ import { RepositorioAlumno } from '../../../domain/alumnos/repositorio-alumno.in
 import { ErrorDominioIdentidad } from '../../../domain/identidad/errores-identidad';
 import { RepositorioCuenta } from '../../../domain/identidad/repositorio-cuenta.interface';
 import { RolCuenta } from '../../../domain/identidad/rol-cuenta.enum';
+import { RepositorioPlan } from '../../../domain/planes/repositorio-plan.interface';
 import {
   RepositorioSesionEntrenamiento,
   VistaDetalleSesion,
@@ -18,6 +19,7 @@ export class ObtenerMiSesionEnCursoUseCase {
     private readonly repositorioCuenta: RepositorioCuenta,
     private readonly repositorioAlumno: RepositorioAlumno,
     private readonly repositorioSesionEntrenamiento: RepositorioSesionEntrenamiento,
+    private readonly repositorioPlan?: RepositorioPlan,
   ) {}
 
   public async ejecutar(cuentaAlumnoAutenticadoId: string): Promise<VistaDetalleSesion | null> {
@@ -45,6 +47,24 @@ export class ObtenerMiSesionEnCursoUseCase {
       return null;
     }
 
-    return construirVistaDetalleSesion(sesion);
+    const vista = construirVistaDetalleSesion(sesion);
+
+    if (this.repositorioPlan) {
+      const planSesion = await this.repositorioPlan.buscarPorId(sesion.planId);
+      if (planSesion && planSesion.estaReemplazado) {
+        const planVigente = this.repositorioPlan.buscarVersionVigentePorSerie
+          ? await this.repositorioPlan.buscarVersionVigentePorSerie(planSesion.seriePlanId)
+          : null;
+        if (planVigente) {
+          vista.planActualizadoDisponible = {
+            planVigenteId: planVigente.id,
+            versionVigente: planVigente.versionNumero,
+            motivoActualizacion: planVigente.motivoActualizacion,
+          };
+        }
+      }
+    }
+
+    return vista;
   }
 }

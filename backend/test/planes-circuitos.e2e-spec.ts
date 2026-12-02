@@ -39,7 +39,9 @@ import { EliminarMedicionCorporalUseCase } from '../src/application/mediciones/c
 import { ListarMedicionesAlumnoProfesorUseCase } from '../src/application/mediciones/casos-uso/listar-mediciones-alumno-profesor.use-case';
 import { ListarMisMedicionesAlumnoUseCase } from '../src/application/mediciones/casos-uso/listar-mis-mediciones-alumno.use-case';
 import { RegistrarMedicionCorporalUseCase } from '../src/application/mediciones/casos-uso/registrar-medicion-corporal.use-case';
+import { CrearBorradorActualizacionPlanUseCase } from '../src/application/planes/casos-uso/crear-borrador-actualizacion-plan.use-case';
 import { CrearBorradorPlanUseCase } from '../src/application/planes/casos-uso/crear-borrador-plan.use-case';
+import { DescartarBorradorActualizacionUseCase } from '../src/application/planes/casos-uso/descartar-borrador-actualizacion.use-case';
 import { GuardarBorradorPlanUseCase } from '../src/application/planes/casos-uso/guardar-borrador-plan.use-case';
 import { ListarMisPlanesAlumnoUseCase } from '../src/application/planes/casos-uso/listar-mis-planes-alumno.use-case';
 import { ListarPlanesAlumnoProfesorUseCase } from '../src/application/planes/casos-uso/listar-planes-alumno-profesor.use-case';
@@ -53,8 +55,10 @@ import { IniciarEntrenamientoUseCase } from '../src/application/sesiones/casos-u
 import { RegistrarEncuestaWellnessUseCase } from '../src/application/sesiones/casos-uso/registrar-encuesta-wellness.use-case';
 import { ListarMisSesionesAlumnoUseCase } from '../src/application/sesiones/casos-uso/listar-mis-sesiones-alumno.use-case';
 import { ListarSesionesAlumnoProfesorUseCase } from '../src/application/sesiones/casos-uso/listar-sesiones-alumno-profesor.use-case';
+import { ObtenerEstadoDiasPlanAlumnoUseCase } from '../src/application/sesiones/casos-uso/obtener-estado-dias-plan-alumno.use-case';
 import { ObtenerMiSesionAlumnoUseCase } from '../src/application/sesiones/casos-uso/obtener-mi-sesion-alumno.use-case';
 import { ObtenerMiSesionEnCursoUseCase } from '../src/application/sesiones/casos-uso/obtener-mi-sesion-en-curso.use-case';
+import { ObtenerSeguimientoPlanProfesorUseCase } from '../src/application/sesiones/casos-uso/obtener-seguimiento-plan-profesor.use-case';
 import { ObtenerSesionProfesorUseCase } from '../src/application/sesiones/casos-uso/obtener-sesion-profesor.use-case';
 import { REPOSITORIO_ALUMNO } from '../src/domain/alumnos/repositorio-alumno.interface';
 import { REPOSITORIO_EJERCICIO } from '../src/domain/catalogo/repositorio-ejercicio.interface';
@@ -254,6 +258,14 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
       reloj,
     );
     const publicarPlanUseCase = new PublicarPlanUseCase(unidadDeTrabajo, reloj);
+    const crearBorradorActualizacionPlanUseCase = new CrearBorradorActualizacionPlanUseCase(
+      unidadDeTrabajo,
+      generador,
+      reloj,
+    );
+    const descartarBorradorActualizacionUseCase = new DescartarBorradorActualizacionUseCase(
+      unidadDeTrabajo,
+    );
     const listarPlanesAlumnoProfesorUseCase = new ListarPlanesAlumnoProfesorUseCase(
       repoCuenta,
       repoAlumno,
@@ -302,6 +314,12 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
       repoAlumno,
       repoSesionEntrenamiento,
     );
+    const obtenerEstadoDiasPlanAlumnoUseCase = new ObtenerEstadoDiasPlanAlumnoUseCase(
+      repoCuenta,
+      repoAlumno,
+      repoPlan,
+      repoSesionEntrenamiento,
+    );
     const listarSesionesAlumnoProfesorUseCase = new ListarSesionesAlumnoProfesorUseCase(
       repoCuenta,
       repoAlumno,
@@ -310,6 +328,12 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
     const obtenerSesionProfesorUseCase = new ObtenerSesionProfesorUseCase(
       repoCuenta,
       repoAlumno,
+      repoSesionEntrenamiento,
+    );
+    const obtenerSeguimientoPlanProfesorUseCase = new ObtenerSeguimientoPlanProfesorUseCase(
+      repoCuenta,
+      repoAlumno,
+      repoPlan,
       repoSesionEntrenamiento,
     );
 
@@ -411,6 +435,14 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
         { provide: GuardarBorradorPlanUseCase, useValue: guardarBorradorPlanUseCase },
         { provide: PublicarPlanUseCase, useValue: publicarPlanUseCase },
         {
+          provide: CrearBorradorActualizacionPlanUseCase,
+          useValue: crearBorradorActualizacionPlanUseCase,
+        },
+        {
+          provide: DescartarBorradorActualizacionUseCase,
+          useValue: descartarBorradorActualizacionUseCase,
+        },
+        {
           provide: ListarPlanesAlumnoProfesorUseCase,
           useValue: listarPlanesAlumnoProfesorUseCase,
         },
@@ -427,8 +459,16 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
         { provide: CancelarSesionUseCase, useValue: cancelarSesionUseCase },
         { provide: ObtenerMiSesionEnCursoUseCase, useValue: obtenerMiSesionEnCursoUseCase },
         { provide: ObtenerMiSesionAlumnoUseCase, useValue: obtenerMiSesionAlumnoUseCase },
+        {
+          provide: ObtenerEstadoDiasPlanAlumnoUseCase,
+          useValue: obtenerEstadoDiasPlanAlumnoUseCase,
+        },
         { provide: ListarMisSesionesAlumnoUseCase, useValue: listarMisSesionesAlumnoUseCase },
         { provide: ObtenerSesionProfesorUseCase, useValue: obtenerSesionProfesorUseCase },
+        {
+          provide: ObtenerSeguimientoPlanProfesorUseCase,
+          useValue: obtenerSeguimientoPlanProfesorUseCase,
+        },
         {
           provide: ListarSesionesAlumnoProfesorUseCase,
           useValue: listarSesionesAlumnoProfesorUseCase,

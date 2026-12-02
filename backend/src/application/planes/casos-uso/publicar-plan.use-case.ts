@@ -14,6 +14,7 @@ export interface ComandoPublicarPlan {
   revisionEsperada?: number;
   fechaInicio?: string | null;
   semanas?: number | null;
+  motivoActualizacion?: string | null;
 }
 
 /**
@@ -104,6 +105,13 @@ export class PublicarPlanUseCase {
         plan.alumnoId,
       );
 
+      let planBase: import('../../../domain/planes/plan-entrenamiento.entity').PlanEntrenamiento | null =
+        null;
+      if (plan.planBaseId) {
+        await ctx.bloquearPlan(plan.planBaseId);
+        planBase = await ctx.repositorioPlan.buscarPorId(plan.planBaseId);
+      }
+
       // Bloquear todos los ejercicios implicados en orden lexicográfico de ID (DOC-03-DOM §9)
       const idsEjercicios = plan.obtenerIdsEjerciciosImplicados();
       await ctx.bloquearEjerciciosEnOrden(idsEjercicios);
@@ -124,6 +132,8 @@ export class PublicarPlanUseCase {
         instantePublicacion: instanteActual,
         ejerciciosPorId,
         planesPublicadosExistentes,
+        planBase,
+        motivoActualizacion: comando.motivoActualizacion,
       });
 
       // Marcar primer uso en plan publicado para congelar características estructurales del catálogo (MCA-03.4, MR-05)
@@ -134,6 +144,9 @@ export class PublicarPlanUseCase {
         }
       }
 
+      if (planBase) {
+        await ctx.repositorioPlan.guardar(planBase);
+      }
       await ctx.repositorioPlan.guardar(plan);
 
       const vistaPublicada = await ctx.repositorioPlan.obtenerVistaDetallePorId(
@@ -146,6 +159,23 @@ export class PublicarPlanUseCase {
           'No se pudo recuperar el plan recién publicado.',
         );
       }
+
+      if (planBase && ctx.repositorioSesionEntrenamiento) {
+        const sesionEnCurso = await ctx.repositorioSesionEntrenamiento.buscarEnCursoPorAlumno(
+          plan.alumnoId,
+        );
+        if (sesionEnCurso && sesionEnCurso.planId !== plan.id) {
+          const planDeSesion = await ctx.repositorioPlan.buscarPorId(sesionEnCurso.planId);
+          if (planDeSesion && planDeSesion.seriePlanId === plan.seriePlanId) {
+            vistaPublicada.avisoSesionEnCurso = {
+              sesionId: sesionEnCurso.id,
+              versionPlan: sesionEnCurso.versionPlan,
+              mensaje: `El alumno tiene un entrenamiento en curso iniciado con la versión v${sesionEnCurso.versionPlan}. Esa sesión conservará su versión original; para aplicar la v${plan.versionNumero} inmediatamente, el alumno debe cancelar la sesión actual e iniciar una nueva.`,
+            };
+          }
+        }
+      }
+
       return vistaPublicada;
     });
   }

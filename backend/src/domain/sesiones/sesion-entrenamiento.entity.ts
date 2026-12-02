@@ -125,6 +125,13 @@ export class SesionEntrenamiento {
       );
     }
 
+    if (params.plan.estaReemplazado) {
+      throw new ErrorDominioSesion(
+        'PLAN_VERSION_REEMPLAZADA',
+        'Este plan fue actualizado a una nueva versión. Actualizá la vista para iniciar el entrenamiento con la versión vigente.',
+      );
+    }
+
     if (
       params.plan.estado !== EstadoPlan.PUBLICADO ||
       !params.plan.vigenciaPublicada ||
@@ -212,7 +219,7 @@ export class SesionEntrenamiento {
         id: idLimpio,
         alumnoId: alumnoIdLimpio,
         planId: params.plan.id,
-        versionPlan: params.plan.revision,
+        versionPlan: params.plan.versionNumero,
         nombrePlan: params.plan.nombre ?? 'Plan de entrenamiento',
         diaPlanId: diaSeleccionado.id,
         ordenDia: diaSeleccionado.orden,
@@ -243,7 +250,7 @@ export class SesionEntrenamiento {
       id: idLimpio,
       alumnoId: alumnoIdLimpio,
       planId: params.plan.id,
-      versionPlan: params.plan.revision,
+      versionPlan: params.plan.versionNumero,
       nombrePlan: params.plan.nombre ?? 'Plan de entrenamiento',
       diaPlanId: diaSeleccionado.id,
       ordenDia: diaSeleccionado.orden,

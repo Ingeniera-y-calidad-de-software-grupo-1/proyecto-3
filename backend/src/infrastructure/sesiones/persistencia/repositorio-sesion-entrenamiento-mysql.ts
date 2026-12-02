@@ -20,6 +20,7 @@ import {
   PaginaHistorialSesiones,
   RepositorioSesionEntrenamiento,
   VistaDetalleSesion,
+  VistaResumenSesion,
   construirVistaDetalleSesion,
   construirVistaResumenSesion,
 } from '../../../domain/sesiones/repositorio-sesion-entrenamiento.interface';
@@ -270,6 +271,36 @@ export class RepositorioSesionEntrenamientoMysql implements RepositorioSesionEnt
     return filasSesiones
       .map((f) => mapa.get(f.id))
       .filter((s): s is SesionEntrenamiento => s !== undefined);
+  }
+
+  public async listarResumenesPorAlumnoYPlan(
+    alumnoId: string,
+    planId: string,
+    semana: number | null,
+  ): Promise<VistaResumenSesion[]> {
+    const qb = this.repoSesion
+      .createQueryBuilder('s')
+      .where('s.alumno_id = :alumnoId', { alumnoId })
+      .andWhere('s.plan_id = :planId', { planId });
+
+    if (semana === null) {
+      qb.andWhere('s.semana_seleccionada IS NULL');
+    } else {
+      qb.andWhere('s.semana_seleccionada = :semana', { semana });
+    }
+
+    qb.orderBy('s.iniciada_en', 'DESC').addOrderBy('s.id', 'DESC');
+
+    const filasSesiones = await qb.getMany();
+    if (filasSesiones.length === 0) {
+      return [];
+    }
+
+    const sesionesPorId = await this.reconstruirSesionesDesdeFilas(filasSesiones);
+    return filasSesiones
+      .map((f) => sesionesPorId.get(f.id))
+      .filter((s): s is SesionEntrenamiento => s !== undefined)
+      .map((s) => construirVistaResumenSesion(s));
   }
 
   private async reconstruirSesionesDesdeFilas(

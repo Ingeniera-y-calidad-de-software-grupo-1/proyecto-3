@@ -113,6 +113,9 @@ export class ErrorIdentidadExceptionFilter implements ExceptionFilter {
         return HttpStatus.NOT_FOUND;
       case 'CONFLICTO_REVISION_PLAN':
       case 'PLAN_PUBLICADO_INMUTABLE':
+      case 'PLAN_VERSION_DESACTUALIZADA':
+      case 'PLAN_VENCIDO_NO_MODIFICABLE':
+      case 'BORRADOR_NO_DESCARTABLE':
       case 'VIGENCIA_SUPERPUESTA':
       case 'EJERCICIO_INACTIVO_EN_PLAN':
       case 'PRESCRIPCION_INCOMPATIBLE_CON_CATALOGO':
@@ -133,6 +136,7 @@ export class ErrorIdentidadExceptionFilter implements ExceptionFilter {
       case 'DIA_PLAN_NO_ENCONTRADO':
         return HttpStatus.NOT_FOUND;
       case 'PLAN_NO_VIGENTE_PARA_INICIAR':
+      case 'PLAN_VERSION_REEMPLAZADA':
       case 'SESION_YA_EN_CURSO':
       case 'SESION_CERRADA_INMUTABLE':
       case 'CONFLICTO_REVISION_SESION':

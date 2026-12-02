@@ -18,6 +18,7 @@ import { GuardarAvanceSesionUseCase } from '../../application/sesiones/casos-uso
 import { IniciarEntrenamientoUseCase } from '../../application/sesiones/casos-uso/iniciar-entrenamiento.use-case';
 import { RegistrarEncuestaWellnessUseCase } from '../../application/sesiones/casos-uso/registrar-encuesta-wellness.use-case';
 import { ListarMisSesionesAlumnoUseCase } from '../../application/sesiones/casos-uso/listar-mis-sesiones-alumno.use-case';
+import { ObtenerEstadoDiasPlanAlumnoUseCase } from '../../application/sesiones/casos-uso/obtener-estado-dias-plan-alumno.use-case';
 import { ObtenerMiSesionAlumnoUseCase } from '../../application/sesiones/casos-uso/obtener-mi-sesion-alumno.use-case';
 import { ObtenerMiSesionEnCursoUseCase } from '../../application/sesiones/casos-uso/obtener-mi-sesion-en-curso.use-case';
 import { RolCuenta } from '../../domain/identidad/rol-cuenta.enum';
@@ -85,6 +86,7 @@ export class MisSesionesAlumnoController {
     private readonly cancelarSesionUseCase: CancelarSesionUseCase,
     private readonly listarMisSesionesAlumnoUseCase: ListarMisSesionesAlumnoUseCase,
     private readonly obtenerMiSesionAlumnoUseCase: ObtenerMiSesionAlumnoUseCase,
+    private readonly obtenerEstadoDiasPlanAlumnoUseCase: ObtenerEstadoDiasPlanAlumnoUseCase,
   ) {}
 
   @Post('iniciar')
@@ -141,6 +143,22 @@ export class MisSesionesAlumnoController {
     const cuentaAlumnoId = req.sesionActiva!.cuenta.id;
     const sesion = await this.obtenerMiSesionEnCursoUseCase.ejecutar(cuentaAlumnoId);
     return { sesion };
+  }
+
+  @Get('estado-plan/:planId')
+  public async obtenerEstadoDiasPlan(
+    @Param('planId') planId: string,
+    @Query('semana') semanaQuery: string | undefined,
+    @Req() req: RequestConSesion,
+  ) {
+    const cuentaAlumnoId = req.sesionActiva!.cuenta.id;
+    const semana =
+      semanaQuery !== undefined && semanaQuery.trim() !== '' ? Number(semanaQuery) : null;
+    return this.obtenerEstadoDiasPlanAlumnoUseCase.ejecutar({
+      cuentaAlumnoAutenticadoId: cuentaAlumnoId,
+      planId,
+      semana,
+    });
   }
 
   @Get()

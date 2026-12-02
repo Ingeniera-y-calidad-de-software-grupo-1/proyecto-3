@@ -7,9 +7,11 @@ import {
   CuentaAutenticada,
   ErrorApi,
   PaginaHistorialSesionesDto,
+  ResultadoEstadoDiasPlanAlumnoDto,
   VistaDetallePlanDto,
   VistaDetalleSesionDto,
   VistaDiaPlanDto,
+  VistaEstadoDiaPlanAlumnoDto,
   VistaOcurrenciaPlanDto,
   VistaResumenPlanDto,
   VistaResumenSesionDto,
@@ -113,6 +115,57 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
   );
   const [paginaSesiones, setPaginaSesiones] = useState(1);
   const [cargandoSesiones, setCargandoSesiones] = useState(false);
+
+  // Estado derivado por día y sesiones del plan+semana seleccionados (desde backend)
+  const [estadoDiasPlan, setEstadoDiasPlan] = useState<ResultadoEstadoDiasPlanAlumnoDto | null>(
+    null,
+  );
+  const [cargandoEstadoDias, setCargandoEstadoDias] = useState(false);
+  const [errorEstadoDias, setErrorEstadoDias] = useState<string | null>(null);
+  const [mostrarTodasSesiones, setMostrarTodasSesiones] = useState(false);
+
+  const cargarEstadoDiasPlan = useCallback(
+    async (planId: string, semana: number | null) => {
+      if (typeof apiIdentidad.obtenerEstadoDiasPlan !== 'function') {
+        return;
+      }
+      setCargandoEstadoDias(true);
+      setErrorEstadoDias(null);
+      try {
+        const res = await apiIdentidad.obtenerEstadoDiasPlan(planId, semana);
+        if (res && Array.isArray(res.dias) && Array.isArray(res.sesiones)) {
+          setEstadoDiasPlan(res);
+        } else {
+          setEstadoDiasPlan(null);
+        }
+      } catch (err) {
+        if (err instanceof ErrorApi && err.status === 401) {
+          onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+          return;
+        }
+        setEstadoDiasPlan(null);
+        setErrorEstadoDias(
+          err instanceof Error
+            ? err.message
+            : 'No se pudo consultar el estado de los días del plan.',
+        );
+      } finally {
+        setCargandoEstadoDias(false);
+      }
+    },
+    [onSesionExpirada],
+  );
+
+  useEffect(() => {
+    if (!planDetalle) {
+      setEstadoDiasPlan(null);
+      setErrorEstadoDias(null);
+      return;
+    }
+    const semanaParam = planDetalle.modalidad === 'CIRCUITO_SEMANAL' ? semanaSeleccionada : null;
+    setMostrarTodasSesiones(false);
+    cargarEstadoDiasPlan(planDetalle.id, semanaParam);
+  }, [planDetalle, semanaSeleccionada, cargarEstadoDiasPlan]);
 
   const cambiarSemanaSeleccionada = (planId: string, sem: number) => {
     setSemanaSeleccionada(sem);
@@ -310,7 +363,13 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
           onActualizarSesion={manejarActualizarSesionDesdeEntrenamiento}
           onVolver={() => {
             setSesionActivaVista(null);
+            setDiaAmpliadoId(null);
             cargarMisSesiones(paginaSesiones);
+            if (planDetalle) {
+              const semanaParam =
+                planDetalle.modalidad === 'CIRCUITO_SEMANAL' ? semanaSeleccionada : null;
+              cargarEstadoDiasPlan(planDetalle.id, semanaParam);
+            }
           }}
           onSesionExpirada={onSesionExpirada}
         />
@@ -319,7 +378,11 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
   }
 
   const diaAmpliadoActual = planDetalle?.dias.find((d) => d.id === diaAmpliadoId) ?? null;
-  const planEsVigente = planDetalle?.condicionVigencia === 'VIGENTE';
+  const planEsVersionAnterior = Boolean(
+    planDetalle?.esVersionAnterior || planDetalle?.reemplazadoPorPlanId,
+  );
+  const planEsVigente =
+    planDetalle?.condicionVigencia === 'VIGENTE' && !planEsVersionAnterior;
   const esCircuito = planDetalle?.modalidad === 'CIRCUITO_SEMANAL';
 
   return (
@@ -351,11 +414,28 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
           data-testid="sesion-en-curso-banner"
         >
           <div>
-            <strong>Tenés una sesión de entrenamiento en curso: {sesionEnCurso.nombreDia}</strong>
+            <strong>
+              Tenés una sesión de entrenamiento en curso: {sesionEnCurso.nombreDia}
+              {sesionEnCurso.semanaSeleccionada
+                ? ` • Semana ${sesionEnCurso.semanaSeleccionada}`
+                : ''}
+            </strong>
             <p className="card-helper">
               Plan: {sesionEnCurso.nombrePlan} (v{sesionEnCurso.versionPlan}) • Iniciada:{' '}
               {new Date(sesionEnCurso.iniciadaEn).toLocaleString('es-AR')}
             </p>
+            {sesionEnCurso.planActualizadoDisponible && (
+              <p
+                className="card-helper"
+                style={{ color: '#92400e', fontWeight: 600, marginTop: '0.35rem' }}
+                data-testid="banner-sesion-plan-actualizado"
+              >
+                Tu profesor publicó la versión v
+                {sesionEnCurso.planActualizadoDisponible.versionVigente} del plan. Esta sesión
+                conserva la v{sesionEnCurso.versionPlan}; para usar la actualización de inmediato,
+                cancelá esta sesión e iniciá una nueva.
+              </p>
+            )}
           </div>
           <div className="form-actions">
             <button
@@ -398,39 +478,62 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
           </div>
         ) : (
           <ul className="profesor-list" data-testid="alumno-planes-list">
-            {planes.map((plan) => (
-              <li
-                key={plan.id}
-                className="profesor-item"
-                data-testid={`alumno-plan-item-${plan.id}`}
-              >
-                <div className="profesor-info">
-                  <div className="profesor-title-row">
-                    <span className="profesor-name">{plan.nombre}</span>
-                    <span
-                      className={`status-pill ${clasePillVigencia(plan.condicionVigencia)}`}
-                      data-testid={`alumno-plan-vigencia-${plan.id}`}
-                    >
-                      {formatearVigencia(plan.condicionVigencia)}
+            {planes.map((plan) => {
+              const esAnterior = Boolean(plan.esVersionAnterior || plan.reemplazadoPorPlanId);
+              const versionLabel = `v${plan.versionNumero ?? 1}`;
+              return (
+                <li
+                  key={plan.id}
+                  className="profesor-item"
+                  data-testid={`alumno-plan-item-${plan.id}`}
+                >
+                  <div className="profesor-info">
+                    <div className="profesor-title-row">
+                      <span className="profesor-name">{plan.nombre}</span>
+                      <span className="status-pill pill-info">{versionLabel}</span>
+                      {esAnterior ? (
+                        <span
+                          className="status-pill pill-inactive"
+                          data-testid={`alumno-plan-vigencia-${plan.id}`}
+                        >
+                          Versión anterior
+                        </span>
+                      ) : (
+                        <span
+                          className={`status-pill ${clasePillVigencia(plan.condicionVigencia)}`}
+                          data-testid={`alumno-plan-vigencia-${plan.id}`}
+                        >
+                          {plan.condicionVigencia === 'VIGENTE'
+                            ? 'Versión vigente'
+                            : formatearVigencia(plan.condicionVigencia)}
+                        </span>
+                      )}
+                    </div>
+                    <span className="profesor-email">
+                      Vigencia: {plan.fechaInicio} al {plan.fechaFin} ({plan.semanas} semana(s)) •{' '}
+                      {plan.cantidadDias} día(s) • Profesor autor: {plan.autorNombre}
+                      {plan.motivoActualizacion
+                        ? ` • Motivo: ${plan.motivoActualizacion}`
+                        : ''}
                     </span>
                   </div>
-                  <span className="profesor-email">
-                    Vigencia: {plan.fechaInicio} al {plan.fechaFin} ({plan.semanas} semana(s)) •{' '}
-                    {plan.cantidadDias} día(s) • Profesor autor: {plan.autorNombre}
-                  </span>
-                </div>
-                <div className="profesor-actions">
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${planDetalle?.id === plan.id ? 'btn-primary' : 'btn-secondary'}`}
-                    onClick={() => abrirPlanPublicado(plan.id)}
-                    data-testid={`alumno-ver-plan-${plan.id}`}
-                  >
-                    {planDetalle?.id === plan.id ? 'Plan abierto' : 'Ver plan completo'}
-                  </button>
-                </div>
-              </li>
-            ))}
+                  <div className="profesor-actions">
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${planDetalle?.id === plan.id ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => abrirPlanPublicado(plan.id)}
+                      data-testid={`alumno-ver-plan-${plan.id}`}
+                    >
+                      {planDetalle?.id === plan.id
+                        ? 'Plan abierto'
+                        : esAnterior
+                          ? 'Ver versión anterior'
+                          : 'Ver plan completo'}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -449,9 +552,28 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
           <div className="list-header">
             <div>
               <div className="badge-system">
-                Plan Publicado • Profesor autor: {planDetalle.autorNombre}
+                {planEsVersionAnterior
+                  ? `Versión anterior (v${planDetalle.versionNumero ?? 1}) • Solo consulta`
+                  : `Plan Publicado (v${planDetalle.versionNumero ?? 1})`}
+                {' • '}Profesor autor: {planDetalle.autorNombre}
               </div>
               <h2 data-testid="alumno-plan-detalle-nombre">{planDetalle.nombre}</h2>
+              {planDetalle.motivoActualizacion && (
+                <p className="card-helper" style={{ marginTop: '0.2rem' }}>
+                  <strong>Motivo de la actualización:</strong> {planDetalle.motivoActualizacion}
+                </p>
+              )}
+              {planEsVersionAnterior && (
+                <div
+                  className="alert alert-info"
+                  style={{ marginTop: '0.5rem' }}
+                  data-testid="alumno-plan-version-anterior-aviso"
+                >
+                  Esta versión fue reemplazada por una actualización más reciente. Solo está
+                  disponible para consulta histórica; iniciá nuevos entrenamientos desde la versión
+                  vigente.
+                </div>
+              )}
               <p className="card-helper">
                 Período de vigencia: <strong>{planDetalle.fechaInicio}</strong> al{' '}
                 <strong>{planDetalle.fechaFin}</strong> ({planDetalle.semanas} semana(s)).
@@ -529,13 +651,531 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
             </div>
           )}
 
-          {/* Si no hay un día ampliado seleccionado, se muestra la vista completa del plan con sus días */}
+          {/* Si no hay un día ampliado seleccionado, se muestra el selector compacto de días y debajo la vista completa del plan */}
           {!diaAmpliadoActual ? (
             <div className="form-stack" data-testid="alumno-vista-completa-plan">
+              {/* Selector compacto de días de entrenamiento */}
+              <div
+                className="card alumno-dias-selector"
+                data-testid="selector-dias-entrenamiento"
+              >
+                <div className="list-header" style={{ marginBottom: '0.6rem' }}>
+                  <div>
+                    <h3 style={{ margin: 0 }}>Elegí qué día vas a entrenar</h3>
+                    <p
+                      className="card-helper"
+                      style={{ margin: '0.2rem 0 0 0' }}
+                      data-testid="selector-dias-subtitulo"
+                    >
+                      {esCircuito
+                        ? `El entrenamiento usará la prescripción de la Semana ${semanaSeleccionada} seleccionada.`
+                        : 'Seleccioná cualquier día del plan para iniciar tu entrenamiento.'}
+                    </p>
+                  </div>
+                </div>
+
+                {planEsVigente && sesionEnCurso && (
+                  <div
+                    className="alert alert-info"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
+                      flexWrap: 'wrap',
+                      marginBottom: '0.75rem',
+                    }}
+                    data-testid="selector-dias-sesion-abierta-aviso"
+                  >
+                    <div>
+                      <strong>
+                        Sesión en curso: {sesionEnCurso.nombreDia}
+                        {sesionEnCurso.semanaSeleccionada
+                          ? ` • Semana ${sesionEnCurso.semanaSeleccionada}`
+                          : ''}
+                      </strong>
+                      <p className="card-helper" style={{ margin: '0.15rem 0 0 0' }}>
+                        Para iniciar otro día, primero finalizá o cancelá la sesión abierta.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() =>
+                        setSesionActivaVista({ sesion: sesionEnCurso, retomada: true })
+                      }
+                      data-testid="selector-retomar-entrenamiento-btn"
+                    >
+                      Retomar entrenamiento
+                    </button>
+                  </div>
+                )}
+
+                {!planEsVigente && !planEsVersionAnterior && (
+                  <p className="card-helper" style={{ marginBottom: '0.75rem' }}>
+                    {planDetalle.condicionVigencia === 'FUTURO'
+                      ? 'Este plan todavía no está vigente. Podés consultar sus ejercicios pero aún no iniciar entrenamientos.'
+                      : 'Este plan se encuentra vencido. Solo está disponible para consulta.'}
+                  </p>
+                )}
+
+                {cargandoEstadoDias && (
+                  <p className="card-helper" data-testid="estado-dias-cargando">
+                    Consultando estado de tus días de entrenamiento...
+                  </p>
+                )}
+
+                {errorEstadoDias && (
+                  <div
+                    className="alert alert-error"
+                    role="alert"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
+                      flexWrap: 'wrap',
+                      marginBottom: '0.75rem',
+                    }}
+                    data-testid="estado-dias-error"
+                  >
+                    <span>{errorEstadoDias}</span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() =>
+                        cargarEstadoDiasPlan(
+                          planDetalle.id,
+                          esCircuito ? semanaSeleccionada : null,
+                        )
+                      }
+                    >
+                      Reintentar
+                    </button>
+                  </div>
+                )}
+
+                <div className="plan-table-wrapper">
+                  <table className="plan-spreadsheet-table alumno-dias-table">
+                    <thead>
+                      <tr>
+                        <th style={{ minWidth: '120px' }}>Día</th>
+                        <th style={{ minWidth: '150px' }}>Ejercicios</th>
+                        <th style={{ minWidth: '135px' }}>Estado</th>
+                        <th style={{ minWidth: '260px', textAlign: 'right' }}>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {planDetalle.dias.map((dia) => {
+                        const estadoDiaInfo: VistaEstadoDiaPlanAlumnoDto | null =
+                          estadoDiasPlan &&
+                          estadoDiasPlan.planId === planDetalle.id &&
+                          estadoDiasPlan.semana === (esCircuito ? semanaSeleccionada : null)
+                            ? (estadoDiasPlan.dias.find((d) => d.diaPlanId === dia.id) ?? null)
+                            : null;
+
+                        const esDiaEnCurso = Boolean(
+                          (sesionEnCurso &&
+                            sesionEnCurso.planId === planDetalle.id &&
+                            sesionEnCurso.diaPlanId === dia.id &&
+                            (!esCircuito ||
+                              sesionEnCurso.semanaSeleccionada === semanaSeleccionada)) ||
+                            estadoDiaInfo?.estado === 'EN_CURSO',
+                        );
+                        const hayOtraSesionAbierta = Boolean(sesionEnCurso && !esDiaEnCurso);
+                        const esDiaRealizado =
+                          !esDiaEnCurso && estadoDiaInfo?.estado === 'REALIZADO';
+                        const cantidadPrevias = estadoDiaInfo?.cantidadFinalizadas ?? 0;
+                        const cantCalentamiento = dia.calentamiento?.length ?? 0;
+
+                        return (
+                          <tr key={dia.id} data-testid={`selector-dia-fila-${dia.orden}`}>
+                            <td data-label="Día">
+                              <strong>{dia.etiqueta}</strong>
+                            </td>
+                            <td data-label="Ejercicios">
+                              <div className="alumno-dia-conteo">
+                                <span>{dia.ocurrencias.length} ejercicio(s)</span>
+                                {cantCalentamiento > 0 && (
+                                  <span
+                                    className="status-pill"
+                                    style={{
+                                      background: '#fffbeb',
+                                      color: '#92400e',
+                                      border: '1px solid #fde68a',
+                                    }}
+                                    data-testid={`selector-dia-calentamiento-${dia.orden}`}
+                                  >
+                                    + {cantCalentamiento} de calentamiento
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td data-label="Estado">
+                              <div
+                                className="alumno-dia-estado-wrap"
+                                data-testid={`estado-dia-${dia.orden}`}
+                              >
+                                {cargandoEstadoDias ? (
+                                  <span className="card-helper">Cargando...</span>
+                                ) : errorEstadoDias ? (
+                                  <span className="card-helper">No disponible</span>
+                                ) : esDiaEnCurso ? (
+                                  <>
+                                    <span className="status-pill estado-dia-en-curso">
+                                      ● En curso
+                                    </span>
+                                    {cantidadPrevias > 0 && (
+                                      <span
+                                        className="card-helper"
+                                        style={{ fontSize: '0.76rem', margin: 0 }}
+                                        data-testid={`estado-dia-previas-${dia.orden}`}
+                                      >
+                                        {cantidadPrevias} sesión(es) anterior(es)
+                                      </span>
+                                    )}
+                                  </>
+                                ) : esDiaRealizado ? (
+                                  <>
+                                    <span className="status-pill estado-dia-realizado">
+                                      ✓ Realizado
+                                    </span>
+                                    {cantidadPrevias > 1 && (
+                                      <span
+                                        className="card-helper"
+                                        style={{ fontSize: '0.76rem', margin: 0 }}
+                                      >
+                                        {cantidadPrevias} sesiones
+                                      </span>
+                                    )}
+                                  </>
+                                ) : estadoDiaInfo ? (
+                                  <span className="status-pill estado-dia-sin-realizar">
+                                    ○ Sin realizar
+                                  </span>
+                                ) : (
+                                  <span className="card-helper">—</span>
+                                )}
+                              </div>
+                            </td>
+                            <td data-label="Acciones">
+                              <div className="alumno-dia-acciones">
+                                {planEsVigente && esDiaEnCurso && sesionEnCurso && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    onClick={() =>
+                                      setSesionActivaVista({
+                                        sesion: sesionEnCurso,
+                                        retomada: true,
+                                      })
+                                    }
+                                    data-testid={`retomar-dia-${dia.orden}`}
+                                  >
+                                    Retomar entrenamiento
+                                  </button>
+                                )}
+                                {planEsVigente &&
+                                  !esDiaEnCurso &&
+                                  esDiaRealizado &&
+                                  estadoDiaInfo?.ultimaSesionFinalizadaId && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      onClick={() =>
+                                        manejarAbrirSesionHistorial(
+                                          estadoDiaInfo.ultimaSesionFinalizadaId!,
+                                        )
+                                      }
+                                      data-testid={`ver-ultimo-resultado-dia-${dia.orden}`}
+                                    >
+                                      Ver último resultado
+                                    </button>
+                                  )}
+                                {planEsVigente &&
+                                  !esDiaEnCurso &&
+                                  !hayOtraSesionAbierta &&
+                                  esDiaRealizado && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      onClick={() =>
+                                        manejarIniciarEntrenamiento(
+                                          planDetalle.id,
+                                          dia.id,
+                                          esCircuito ? semanaSeleccionada : undefined,
+                                        )
+                                      }
+                                      disabled={iniciandoDiaId === dia.id}
+                                      data-testid={`iniciar-entrenamiento-dia-${dia.orden}`}
+                                    >
+                                      {iniciandoDiaId === dia.id
+                                        ? 'Iniciando...'
+                                        : 'Volver a entrenar'}
+                                    </button>
+                                  )}
+                                {planEsVigente &&
+                                  !esDiaEnCurso &&
+                                  !hayOtraSesionAbierta &&
+                                  !esDiaRealizado && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      onClick={() =>
+                                        manejarIniciarEntrenamiento(
+                                          planDetalle.id,
+                                          dia.id,
+                                          esCircuito ? semanaSeleccionada : undefined,
+                                        )
+                                      }
+                                      disabled={iniciandoDiaId === dia.id}
+                                      data-testid={`iniciar-entrenamiento-dia-${dia.orden}`}
+                                    >
+                                      {iniciandoDiaId === dia.id
+                                        ? 'Iniciando...'
+                                        : `Iniciar ${dia.etiqueta}`}
+                                    </button>
+                                  )}
+                                {planEsVigente && hayOtraSesionAbierta && (
+                                  <span
+                                    className="card-helper alumno-dia-bloqueo-texto"
+                                    data-testid={`bloqueo-otra-sesion-dia-${dia.orden}`}
+                                  >
+                                    Finalizá o cancelá la sesión abierta primero
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => abrirDiaAmpliado(dia)}
+                                  data-testid={`ver-ejercicios-dia-${dia.orden}`}
+                                >
+                                  Ver ejercicios
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Sesiones de entrenamiento cerca del selector de días (plan y semana seleccionados + acceso a historial completo) */}
+              <div
+                className="card list-card"
+                data-testid="alumno-historial-sesiones-card"
+              >
+                <div className="list-header">
+                  <div>
+                    <h3 style={{ margin: 0 }}>
+                      {mostrarTodasSesiones
+                        ? `Todas mis sesiones de entrenamiento (${historialSesiones ? historialSesiones.totalItems : 0})`
+                        : esCircuito
+                          ? `Sesiones de este plan • Semana ${semanaSeleccionada} (${estadoDiasPlan?.sesiones?.length ?? 0})`
+                          : `Sesiones de este plan (${estadoDiasPlan?.sesiones?.length ?? 0})`}
+                    </h3>
+                    <p className="card-helper" style={{ margin: '0.2rem 0 0 0' }}>
+                      {mostrarTodasSesiones
+                        ? 'Historial completo incluyendo versiones anteriores y otros planes.'
+                        : `Plan ${planDetalle.nombre} (v${planDetalle.versionNumero ?? 1})${esCircuito ? ` • Semana ${semanaSeleccionada}` : ''}.`}
+                    </p>
+                  </div>
+                  <div className="form-actions">
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setMostrarTodasSesiones((prev) => !prev)}
+                      data-testid="ver-todas-mis-sesiones-btn"
+                    >
+                      {mostrarTodasSesiones
+                        ? 'Ver solo este plan y semana'
+                        : 'Ver todas mis sesiones'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        cargarMisSesiones(paginaSesiones);
+                        cargarEstadoDiasPlan(
+                          planDetalle.id,
+                          esCircuito ? semanaSeleccionada : null,
+                        );
+                      }}
+                      disabled={cargandoSesiones || cargandoEstadoDias}
+                      data-testid="refresh-mis-sesiones-alumno"
+                    >
+                      Actualizar
+                    </button>
+                  </div>
+                </div>
+
+                {!mostrarTodasSesiones ? (
+                  cargandoEstadoDias ? (
+                    <p className="empty-state">Cargando sesiones...</p>
+                  ) : errorEstadoDias ? (
+                    <p className="empty-state">{errorEstadoDias}</p>
+                  ) : !estadoDiasPlan || estadoDiasPlan.sesiones.length === 0 ? (
+                    <p className="empty-state" data-testid="alumno-sesiones-empty">
+                      Todavía no registraste sesiones para este plan
+                      {esCircuito ? ` en la Semana ${semanaSeleccionada}` : ''}.
+                    </p>
+                  ) : (
+                    <ul className="profesor-list" data-testid="alumno-sesiones-list">
+                      {estadoDiasPlan.sesiones.map((s: VistaResumenSesionDto) => (
+                        <li
+                          key={s.id}
+                          className="profesor-item"
+                          data-testid={`alumno-sesion-item-${s.id}`}
+                        >
+                          <div className="profesor-info">
+                            <div className="profesor-title-row">
+                              <span className="profesor-name">
+                                {s.nombreDia}
+                                {s.semanaSeleccionada ? ` • Semana ${s.semanaSeleccionada}` : ''} •{' '}
+                                {s.nombrePlan} (v{s.versionPlan})
+                              </span>
+                              <span
+                                className={`status-pill ${
+                                  s.estado === 'FINALIZADA'
+                                    ? 'pill-active'
+                                    : s.estado === 'EN_CURSO'
+                                      ? 'pill-info'
+                                      : 'pill-inactive'
+                                }`}
+                              >
+                                {formatearEstadoSesion(s.estado)}
+                              </span>
+                            </div>
+                            <span className="profesor-email">
+                              Iniciada: {new Date(s.iniciadaEn).toLocaleString('es-AR')}
+                              {s.cerradaEn
+                                ? ` • Cerrada: ${new Date(s.cerradaEn).toLocaleString('es-AR')}`
+                                : ''}{' '}
+                              • {s.cantidadEjercicios} ejercicio(s)
+                              {s.estado === 'FINALIZADA'
+                                ? ` • Semáforo: 🟢 ${s.resumenSemaforo.verdes} / 🟡 ${s.resumenSemaforo.amarillos} / 🔴 ${s.resumenSemaforo.rojos}`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="profesor-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => manejarAbrirSesionHistorial(s.id)}
+                              data-testid={`alumno-ver-sesion-${s.id}`}
+                            >
+                              {s.estado === 'EN_CURSO'
+                                ? 'Retomar sesión'
+                                : 'Ver semáforo y detalle'}
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                ) : !historialSesiones || historialSesiones.items.length === 0 ? (
+                  <p className="empty-state" data-testid="alumno-sesiones-empty">
+                    Todavía no tenés sesiones de entrenamiento registradas.
+                  </p>
+                ) : (
+                  <>
+                    <ul className="profesor-list" data-testid="alumno-sesiones-list">
+                      {historialSesiones.items.map((s: VistaResumenSesionDto) => (
+                        <li
+                          key={s.id}
+                          className="profesor-item"
+                          data-testid={`alumno-sesion-item-${s.id}`}
+                        >
+                          <div className="profesor-info">
+                            <div className="profesor-title-row">
+                              <span className="profesor-name">
+                                {s.nombreDia}
+                                {s.semanaSeleccionada ? ` • Semana ${s.semanaSeleccionada}` : ''} •{' '}
+                                {s.nombrePlan} (v{s.versionPlan})
+                              </span>
+                              <span
+                                className={`status-pill ${
+                                  s.estado === 'FINALIZADA'
+                                    ? 'pill-active'
+                                    : s.estado === 'EN_CURSO'
+                                      ? 'pill-info'
+                                      : 'pill-inactive'
+                                }`}
+                              >
+                                {formatearEstadoSesion(s.estado)}
+                              </span>
+                            </div>
+                            <span className="profesor-email">
+                              Iniciada: {new Date(s.iniciadaEn).toLocaleString('es-AR')}
+                              {s.cerradaEn
+                                ? ` • Cerrada: ${new Date(s.cerradaEn).toLocaleString('es-AR')}`
+                                : ''}{' '}
+                              • {s.cantidadEjercicios} ejercicio(s)
+                              {s.estado === 'FINALIZADA'
+                                ? ` • Semáforo: 🟢 ${s.resumenSemaforo.verdes} / 🟡 ${s.resumenSemaforo.amarillos} / 🔴 ${s.resumenSemaforo.rojos}`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="profesor-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => manejarAbrirSesionHistorial(s.id)}
+                              data-testid={`alumno-ver-sesion-${s.id}`}
+                            >
+                              {s.estado === 'EN_CURSO'
+                                ? 'Retomar sesión'
+                                : 'Ver semáforo y detalle'}
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {historialSesiones.totalPaginas > 1 && (
+                      <div
+                        className="list-header"
+                        style={{ marginTop: '1rem' }}
+                        data-testid="alumno-sesiones-paginacion"
+                      >
+                        <span className="card-helper">
+                          Página {historialSesiones.pagina} de {historialSesiones.totalPaginas}
+                        </span>
+                        <div className="form-actions">
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={historialSesiones.pagina <= 1 || cargandoSesiones}
+                            onClick={() => cargarMisSesiones(historialSesiones.pagina - 1)}
+                            data-testid="alumno-sesiones-pagina-anterior"
+                          >
+                            ← Anterior
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={
+                              historialSesiones.pagina >= historialSesiones.totalPaginas ||
+                              cargandoSesiones
+                            }
+                            onClick={() => cargarMisSesiones(historialSesiones.pagina + 1)}
+                            data-testid="alumno-sesiones-pagina-siguiente"
+                          >
+                            Siguiente →
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
               <div className="list-header">
                 <h3>Estructura completa del plan ({planDetalle.dias.length} día(s))</h3>
                 <span className="card-helper">
-                  Seleccioná un día para abrir su vista ampliada y consultar cada ejercicio.
+                  Consultá el detalle de cada día o abrí su vista ampliada.
                 </span>
               </div>
 
@@ -563,27 +1203,6 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                           >
                             Abrir {dia.etiqueta}
                           </button>
-                          {planEsVigente && (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() =>
-                                manejarIniciarEntrenamiento(
-                                  planDetalle.id,
-                                  dia.id,
-                                  esCircuito ? semanaSeleccionada : undefined,
-                                )
-                              }
-                              disabled={iniciandoDiaId === dia.id}
-                              data-testid={`iniciar-entrenamiento-dia-${dia.orden}`}
-                            >
-                              {iniciandoDiaId === dia.id
-                                ? 'Iniciando...'
-                                : esCircuito
-                                  ? `Iniciar entrenamiento (Día ${dia.orden} · Sem ${semanaSeleccionada})`
-                                  : 'Iniciar entrenamiento'}
-                            </button>
-                          )}
                         </div>
                       </div>
 
@@ -783,7 +1402,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                   </h3>
                 </div>
                 <div className="form-actions">
-                  {planEsVigente && (
+                  {planEsVigente && !sesionEnCurso && (
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -799,11 +1418,35 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                     >
                       {iniciandoDiaId === diaAmpliadoActual.id
                         ? 'Iniciando...'
-                        : esCircuito
-                          ? `Iniciar entrenamiento (Día ${diaAmpliadoActual.orden} · Sem ${semanaSeleccionada})`
-                          : 'Iniciar entrenamiento'}
+                        : `Iniciar ${diaAmpliadoActual.etiqueta}`}
                     </button>
                   )}
+                  {planEsVigente &&
+                    sesionEnCurso &&
+                    sesionEnCurso.planId === planDetalle.id &&
+                    sesionEnCurso.diaPlanId === diaAmpliadoActual.id && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() =>
+                          setSesionActivaVista({ sesion: sesionEnCurso, retomada: true })
+                        }
+                        data-testid={`retomar-dia-ampliado-${diaAmpliadoActual.orden}`}
+                      >
+                        Retomar entrenamiento
+                      </button>
+                    )}
+                  {planEsVigente &&
+                    sesionEnCurso &&
+                    !(
+                      sesionEnCurso.planId === planDetalle.id &&
+                      sesionEnCurso.diaPlanId === diaAmpliadoActual.id
+                    ) && (
+                      <span className="card-helper">
+                        Tenés una sesión abierta ({sesionEnCurso.nombreDia}). Finalizala o cancelala
+                        primero para iniciar este día.
+                      </span>
+                    )}
                 </div>
               </div>
 
@@ -1233,8 +1876,9 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
         </div>
       )}
 
-      {/* Historial paginado de sesiones registradas del alumno (MCA-09.1) */}
-      <div className="card list-card" data-testid="alumno-historial-sesiones-card">
+      {/* Historial paginado de sesiones cuando no hay un plan abierto (o se está en vista ampliada) */}
+      {(!planDetalle || Boolean(diaAmpliadoActual)) && (
+        <div className="card list-card" data-testid="alumno-historial-sesiones-card">
         <div className="list-header">
           <h2>
             Mis sesiones de entrenamiento ({historialSesiones ? historialSesiones.totalItems : 0})
@@ -1337,6 +1981,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
           </>
         )}
       </div>
+      )}
     </section>
   );
 };

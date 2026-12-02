@@ -1758,6 +1758,8 @@ describe('App - Identidad, Profesores, Alumnos y Reasignación (HU-01, HU-02, HU
       ],
     };
 
+    let sesionIniciada = false;
+
     const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
       const metodo = (init?.method || 'GET').toUpperCase();
 
@@ -1787,7 +1789,10 @@ describe('App - Identidad, Profesores, Alumnos y Reasignación (HU-01, HU-02, HU
 
       if (url.endsWith('/api/mis-sesiones/en-curso') && metodo === 'GET') {
         return respuestaJson(200, {
-          sesion: sesionEstadoServidor.estado === 'EN_CURSO' ? sesionEstadoServidor : null,
+          sesion:
+            sesionIniciada && sesionEstadoServidor.estado === 'EN_CURSO'
+              ? sesionEstadoServidor
+              : null,
         });
       }
 
@@ -1817,6 +1822,7 @@ describe('App - Identidad, Profesores, Alumnos y Reasignación (HU-01, HU-02, HU
       }
 
       if (url.endsWith('/api/mis-sesiones/iniciar') && metodo === 'POST') {
+        sesionIniciada = true;
         return respuestaJson(201, { sesion: sesionEstadoServidor, retomada: false });
       }
 

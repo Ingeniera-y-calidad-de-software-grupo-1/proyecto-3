@@ -106,9 +106,16 @@ export interface VistaCalentamientoEnSesion {
   notaCalentamiento: string | null;
 }
 
+export interface AvisoPlanActualizadoSesion {
+  planVigenteId: string;
+  versionVigente: number;
+  motivoActualizacion: string | null;
+}
+
 export interface VistaDetalleSesion extends VistaResumenSesion {
   calentamiento: VistaCalentamientoEnSesion[];
   ejercicios: VistaEjercicioEnSesion[];
+  planActualizadoDisponible?: AvisoPlanActualizadoSesion | null;
 }
 
 export interface PaginaHistorialSesiones {
@@ -292,4 +299,9 @@ export interface RepositorioSesionEntrenamiento {
     tamanoPagina: number;
   }): Promise<PaginaHistorialSesiones>;
   listarTodasFinalizadasPorAlumno(alumnoId: string): Promise<SesionEntrenamiento[]>;
+  listarResumenesPorAlumnoYPlan?(
+    alumnoId: string,
+    planId: string,
+    semana: number | null,
+  ): Promise<VistaResumenSesion[]>;
 }

@@ -15,6 +15,8 @@ import { AmpliacionPlanesCircuitosYSemanas1730440000000 } from '../../src/infras
 import { RestablecerConfiguracionCompartidaEstructuras1730450000000 } from '../../src/infrastructure/database/migrations/1730450000000-RestablecerConfiguracionCompartidaEstructuras';
 import { AgregarEncuestaWellness1730460000000 } from '../../src/infrastructure/database/migrations/1730460000000-AgregarEncuestaWellness';
 import { AgregarCalentamientoPorDia1730470000000 } from '../../src/infrastructure/database/migrations/1730470000000-AgregarCalentamientoPorDia';
+import { AgregarPercepcionNoCompletado1730470000000 } from '../../src/infrastructure/database/migrations/1730470000000-AgregarPercepcionNoCompletado';
+import { AgregarVersionadoPlanesPublicados1730480000000 } from '../../src/infrastructure/database/migrations/1730480000000-AgregarVersionadoPlanesPublicados';
 import { CuentaOrmEntity } from '../../src/infrastructure/identidad/persistencia/cuenta.orm-entity';
 import { SesionAutenticacionOrmEntity } from '../../src/infrastructure/identidad/persistencia/sesion-autenticacion.orm-entity';
 import { MedicionCorporalOrmEntity } from '../../src/infrastructure/mediciones/persistencia/medicion-corporal.orm-entity';
@@ -107,6 +109,8 @@ export async function inicializarBaseDatosPrueba(): Promise<DataSource> {
       RestablecerConfiguracionCompartidaEstructuras1730450000000,
       AgregarEncuestaWellness1730460000000,
       AgregarCalentamientoPorDia1730470000000,
+      AgregarPercepcionNoCompletado1730470000000,
+      AgregarVersionadoPlanesPublicados1730480000000,
     ],
     synchronize: false,
     logging: false,

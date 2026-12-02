@@ -432,6 +432,34 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
         </div>
       </div>
 
+      {/* Aviso si el plan fue actualizado mientras esta sesión ya estaba en curso */}
+      {esEnCurso && sesion.planActualizadoDisponible && (
+        <div
+          className="alert alert-warning"
+          role="status"
+          style={{
+            background: '#fffbeb',
+            border: '1px solid #f59e0b',
+            color: '#92400e',
+            margin: '0.5rem 0',
+          }}
+          data-testid="aviso-plan-actualizado-en-curso"
+        >
+          <strong>
+            Hay una actualización disponible del plan (v
+            {sesion.planActualizadoDisponible.versionVigente})
+          </strong>
+          <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.88rem' }}>
+            Esta sesión comenzó con la versión v{sesion.versionPlan} y conserva su contenido
+            original. Para aplicar la actualización inmediatamente, cancelá esta sesión e iniciá una
+            nueva desde la versión vigente.
+            {sesion.planActualizadoDisponible.motivoActualizacion
+              ? ` Motivo: "${sesion.planActualizadoDisponible.motivoActualizacion}".`
+              : ''}
+          </p>
+        </div>
+      )}
+
       {/* Banner informativo de modalidad Circuito por Bloques (RIR y pausas no bloqueantes) */}
       {sesion.modalidad === 'CIRCUITO_SEMANAL' && (
         <div
@@ -516,6 +544,16 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
               🟢 Verde: {sesion.resumenSemaforo.verdes} • 🟡 Amarillo:{' '}
               {sesion.resumenSemaforo.amarillos} • 🔴 Rojo: {sesion.resumenSemaforo.rojos}
             </span>
+          </div>
+          <div className="form-actions" style={{ marginTop: '0.75rem' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onVolver}
+              data-testid="volver-a-elegir-dia-btn"
+            >
+              Volver a elegir día
+            </button>
           </div>
         </div>
       )}

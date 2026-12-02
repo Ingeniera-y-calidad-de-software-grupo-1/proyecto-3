@@ -113,6 +113,26 @@ El sistema soporta plenamente la convivencia de planes previos y nuevos sin requ
 
 ---
 
+## 4.1. Modificación de Planes Publicados por Versiones
+
+Se amplía la regla original de inmutabilidad estricta de planes publicados (`MR-09` / `MR-10`) para permitir adaptaciones durante la vigencia de un plan **sin alterar nunca las versiones ya publicadas ni el historial de sesiones**:
+
+- **Borrador de actualización**: desde un plan publicado vigente o futuro (no vencido y no reemplazado), el profesor responsable puede iniciar **Modificar plan**, creando una copia completa en estado `BORRADOR` (`planBaseId`, `seriePlanId`, `versionNumero = N + 1`). Si ya existe un borrador de actualización para esa versión, se reutiliza sin duplicarlo. Guardar el borrador no afecta lo que ve el alumno, y puede descartarse sin consecuencias.
+- **Publicación atómica y trazabilidad**: al confirmar **Publicar actualización** con un motivo breve obligatorio, una única transacción publica la nueva versión (`vN+1`) y marca la versión anterior como reemplazada (`reemplazadoPorPlanId`, `reemplazadoEn`), conservando intactos el alumno, `fechaInicio`, `semanas` y `fechaFin`. Las versiones de una misma `seriePlanId` no generan error de superposición entre sí, manteniendo la validación de solapamiento entre planes diferentes.
+- **Concurrencia e historial de sesiones**: un borrador basado en una versión ya reemplazada falla con conflicto (`PLAN_VERSION_DESACTUALIZADA`). Las sesiones finalizadas y en curso conservan su `versionPlan` y snapshots originales (Wellness, ejercicios y semáforo). Si existe una sesión en curso de una versión anterior, se muestra un aviso claro indicando que el alumno debe cancelarla e iniciar una nueva para aplicar la actualización. No se permite iniciar sesiones nuevas desde versiones reemplazadas (`PLAN_VERSION_REEMPLAZADA`).
+- **Migración no destructiva**: `1730480000000-AgregarVersionadoPlanesPublicados.ts` agrega `serie_plan_id`, `version_numero`, `plan_base_id`, `reemplazado_por_plan_id`, `reemplazado_en` y `motivo_actualizacion` sobre `planes_entrenamiento`, inicializando los planes existentes como `version_numero = 1` y `serie_plan_id = id`.
+
+---
+
+## 4.2. Seguimiento del Alumno para el Profesor
+
+El profesor responsable cuenta con acceso directo (**Ver seguimiento**) desde cada alumno en **Mis alumnos** y desde la vista de un plan publicado, reutilizando `ProfesorSesionesAlumnoSection`, los snapshots de sesiones, la encuesta Wellness y el semáforo existente sin columnas manuales ni migraciones adicionales:
+
+- **Consulta derivada en backend** (`GET /api/alumnos/:alumnoId/planes/:planId/seguimiento?semana=X`, `ObtenerSeguimientoPlanProfesorUseCase`): autoriza exclusivamente al profesor responsable activo del alumno y reutiliza `listarResumenesPorAlumnoYPlan(alumnoId, planId, semana)` (sin paginación) para derivar el progreso exacto por `(alumno, plan/versión, día, semana)` — contando días distintos con al menos una sesión `FINALIZADA` (repeticiones no exceden el total de días, `CANCELADA` no cuenta, y `FINALIZADA` con semáforo rojo sí cuenta como entrenamiento registrado).
+- **Detalle auditable**: separa explícitamente el nivel de alerta de **Wellness** (las 5 dimensiones con valor y descripción, puntaje, promedio y fecha) del **semáforo de rendimiento** por estructura/ocurrencia, destacando visualmente `DIFICIL` y `NO_COMPLETADO`, manteniendo el calentamiento separado sin valoraciones y mostrando `Sin registro` / `Sesión en curso` cuando corresponda sin inventar datos.
+
+---
+
 ## 5. Trazabilidad de Criterios y Pruebas Automatizadas
 
 A continuación se detalla la matriz de correspondencia entre los requerimientos de la ampliación funcional y las pruebas automáticas que los respaldan en backend y frontend:

@@ -208,6 +208,15 @@ class RepositorioPlanEnMemoria implements RepositorioPlan {
 
       resultado.push({
         id: p.id,
+        seriePlanId: p.seriePlanId,
+        versionNumero: p.versionNumero,
+        planBaseId: p.planBaseId,
+        reemplazadoPorPlanId: p.reemplazadoPorPlanId,
+        reemplazadoEn: p.reemplazadoEn ? p.reemplazadoEn.toISOString() : null,
+        motivoActualizacion: p.motivoActualizacion,
+        esBorradorActualizacion: p.esBorradorActualizacion,
+        esVersionVigente: p.estado === EstadoPlan.PUBLICADO && !p.estaReemplazado,
+        esVersionAnterior: p.estado === EstadoPlan.PUBLICADO && p.estaReemplazado,
         alumnoId: p.alumnoId,
         autorId: p.autorId,
         autorNombre: autor?.nombre ?? 'Autor',
@@ -347,6 +356,15 @@ class RepositorioPlanEnMemoria implements RepositorioPlan {
 
     return {
       id: p.id,
+      seriePlanId: p.seriePlanId,
+      versionNumero: p.versionNumero,
+      planBaseId: p.planBaseId,
+      reemplazadoPorPlanId: p.reemplazadoPorPlanId,
+      reemplazadoEn: p.reemplazadoEn ? p.reemplazadoEn.toISOString() : null,
+      motivoActualizacion: p.motivoActualizacion,
+      esBorradorActualizacion: p.esBorradorActualizacion,
+      esVersionVigente: p.estado === EstadoPlan.PUBLICADO && !p.estaReemplazado,
+      esVersionAnterior: p.estado === EstadoPlan.PUBLICADO && p.estaReemplazado,
       alumnoId: p.alumnoId,
       autorId: p.autorId,
       autorNombre: autor?.nombre ?? 'Autor',
@@ -368,6 +386,31 @@ class RepositorioPlanEnMemoria implements RepositorioPlan {
       publicadoEn: p.publicadoEn ? p.publicadoEn.toISOString() : null,
       dias,
     };
+  }
+
+  public async buscarBorradorActualizacionPorSerie(
+    seriePlanId: string,
+  ): Promise<PlanEntrenamiento | null> {
+    return (
+      Array.from(this.planes.values()).find(
+        (p) => p.seriePlanId === seriePlanId && p.esBorradorActualizacion,
+      ) ?? null
+    );
+  }
+
+  public async buscarVersionVigentePorSerie(
+    seriePlanId: string,
+  ): Promise<PlanEntrenamiento | null> {
+    return (
+      Array.from(this.planes.values()).find(
+        (p) =>
+          p.seriePlanId === seriePlanId && p.estado === EstadoPlan.PUBLICADO && !p.estaReemplazado,
+      ) ?? null
+    );
+  }
+
+  public async eliminarBorrador(planId: string): Promise<void> {
+    this.planes.delete(planId);
   }
 }
 

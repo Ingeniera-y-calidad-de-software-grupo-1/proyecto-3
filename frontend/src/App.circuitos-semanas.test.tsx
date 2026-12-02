@@ -193,7 +193,8 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
     await waitFor(() => {
       expect(screen.getByTestId('ver-planes-alumno-alu-1')).toBeInTheDocument();
     });
-    await user.click(screen.getByTestId('ver-planes-alumno-alu-1'));
+    const btnPlanes = await screen.findByTestId('ver-planes-alumno-alu-1');
+    await user.click(btnPlanes);
     await waitFor(() => {
       expect(screen.getByTestId('crear-borrador-plan-button')).toBeInTheDocument();
     });
@@ -801,7 +802,8 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
       expect(screen.getByTestId('profesor-home')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByTestId('ver-planes-alumno-alu-1'));
+    const btnPlanes = await screen.findByTestId('ver-planes-alumno-alu-1');
+    await user.click(btnPlanes);
 
     await waitFor(() => {
       expect(screen.getByTestId('profesor-planes-alumno-section')).toBeInTheDocument();
@@ -1096,7 +1098,8 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
     await waitFor(() => {
       expect(screen.getByTestId('profesor-home')).toBeInTheDocument();
     });
-    await user.click(screen.getByTestId('ver-planes-alumno-alu-1'));
+    const btnPlanes = await screen.findByTestId('ver-planes-alumno-alu-1');
+    await user.click(btnPlanes);
     await waitFor(() => {
       expect(screen.getByTestId('profesor-planes-alumno-section')).toBeInTheDocument();
     });
@@ -1207,5 +1210,275 @@ describe('App - Planes por Circuitos y Semanas (E1, E2, E3, RIR y Pausas)', () =
     expect(diasEnviados[0].calentamiento[0].notaCalentamiento).toBe('Suave y controlado');
     expect(diasEnviados[0].calentamiento[0].cantidadSeries).toBe(2);
     expect(screen.getByTestId('input-calentamiento-nota-1-1')).toHaveValue('Suave y controlado');
+  });
+
+  it('permite modificar un plan publicado mediante borrador de actualización, guardar y publicar v2 con motivo mostrando aviso de sesión en curso', async () => {
+    const alumno = {
+      id: 'alu-1',
+      nombre: 'Pablo Alumno',
+      correo: 'pablo@gimnasio.local',
+      estado: 'ACTIVA' as const,
+      creadoEn: '2026-06-01T10:00:00.000Z',
+    };
+
+    const catalogoEjercicios = [
+      {
+        id: 'ej-estocadas',
+        nombre: 'Estocadas',
+        grupoMuscular: 'Piernas',
+        modalidad: 'REPETICIONES',
+        admiteCarga: true,
+        convencionCarga: 'POR_MANCUERNA',
+        indicaciones: 'Estable.',
+        videoId: null,
+        videoUrlEmbed: null,
+        videoUrlExterna: null,
+        activo: true,
+        usadoEnPlanPublicado: true,
+      },
+      {
+        id: 'ej-prensa',
+        nombre: 'Prensa 45 grados',
+        grupoMuscular: 'Piernas',
+        modalidad: 'REPETICIONES',
+        admiteCarga: true,
+        convencionCarga: 'MAQUINA',
+        indicaciones: 'Controlado.',
+        videoId: null,
+        videoUrlEmbed: null,
+        videoUrlExterna: null,
+        activo: true,
+        usadoEnPlanPublicado: false,
+      },
+    ];
+
+    const planV1 = {
+      id: 'plan-v1',
+      seriePlanId: 'plan-v1',
+      versionNumero: 1,
+      planBaseId: null,
+      reemplazadoPorPlanId: null,
+      reemplazadoEn: null,
+      motivoActualizacion: null,
+      esBorradorActualizacion: false,
+      esVersionVigente: true,
+      esVersionAnterior: false,
+      alumnoId: 'alu-1',
+      autorId: 'prof-1',
+      autorNombre: 'Profesor Carlos',
+      estado: 'PUBLICADO' as const,
+      modalidad: 'CIRCUITO_SEMANAL' as const,
+      nombre: 'Plan Piernas Junio',
+      objetivoEntrenamiento: 'Fuerza piernas',
+      preparacionFisica: 'Movilidad',
+      fechaInicio: '2026-06-10',
+      fechaFin: '2026-06-23',
+      semanas: 2,
+      condicionVigencia: 'VIGENTE' as const,
+      revision: 2,
+      cantidadDias: 1,
+      publicadoEn: '2026-06-10T10:00:00.000Z',
+      dias: [
+        {
+          id: 'dia-v1-1',
+          orden: 1,
+          etiqueta: 'Día 1',
+          calentamiento: [],
+          ocurrencias: [
+            {
+              id: 'oc-v1-1',
+              ejercicioId: 'ej-estocadas',
+              orden: 1,
+              bloque: 'E1',
+              nombreEjercicio: 'Estocadas',
+              grupoMuscular: 'Piernas',
+              modalidad: 'REPETICIONES',
+              admiteCarga: true,
+              convencionCarga: 'POR_MANCUERNA',
+              indicaciones: 'Estable.',
+              videoId: null,
+              videoUrlEmbed: null,
+              videoUrlExterna: null,
+              ejercicioActivoEnCatalogo: true,
+              cantidadSeries: null,
+              repeticionesPrescritas: null,
+              segundosPrescritos: null,
+              descansoSegundos: null,
+              cargaKg: 14,
+            },
+          ],
+        },
+      ],
+      configuracionEstructuras: [
+        {
+          estructura: 'E1',
+          micropausaSegundos: 30,
+          macropausaSegundos: 90,
+          semanas: [
+            { semana: 1, vueltas: 3, repeticiones: 10, segundos: null, rirObjetivo: 2 },
+            { semana: 2, vueltas: 4, repeticiones: 8, segundos: null, rirObjetivo: 1 },
+          ],
+        },
+      ],
+    };
+
+    let borradorV2: Record<string, unknown> | null = null;
+    let publicadoV2: Record<string, unknown> | null = null;
+    let motivoEnviado: string | null = null;
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const metodo = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.endsWith('/api/auth/csrf')) {
+        return respuestaJson(200, { csrfToken: 'csrf-ver' });
+      }
+      if (url.endsWith('/api/auth/me')) {
+        return respuestaJson(200, {
+          autenticado: true,
+          cuenta: {
+            id: 'prof-1',
+            nombre: 'Profesor Carlos',
+            correo: 'carlos@gimnasio.local',
+            rol: 'PROFESOR',
+            estado: 'ACTIVA',
+          },
+        });
+      }
+      if (url.endsWith('/api/alumnos')) {
+        return respuestaJson(200, { alumnos: [alumno] });
+      }
+      if (url.includes('/api/ejercicios')) {
+        return respuestaJson(200, {
+          ejercicios: catalogoEjercicios,
+          gruposMusculares: ['Piernas'],
+        });
+      }
+      if (url.endsWith('/api/alumnos/alu-1/planes') && metodo === 'GET') {
+        const lista = [];
+        if (publicadoV2) {
+          lista.push(publicadoV2);
+          lista.push({
+            ...planV1,
+            esVersionVigente: false,
+            esVersionAnterior: true,
+            reemplazadoPorPlanId: 'plan-v2',
+          });
+        } else {
+          if (borradorV2) lista.push(borradorV2);
+          lista.push(planV1);
+        }
+        return respuestaJson(200, { planes: lista, fechaActualArgentina: '2026-06-15' });
+      }
+      if (url.endsWith('/api/planes/plan-v1') && metodo === 'GET') {
+        return respuestaJson(200, { plan: planV1 });
+      }
+      if (url.endsWith('/api/planes/plan-v1/modificar') && metodo === 'POST') {
+        borradorV2 = {
+          ...planV1,
+          id: 'plan-v2',
+          versionNumero: 2,
+          planBaseId: 'plan-v1',
+          estado: 'BORRADOR',
+          esBorradorActualizacion: true,
+          esVersionVigente: false,
+          esVersionAnterior: false,
+          condicionVigencia: null,
+          revision: 1,
+          publicadoEn: null,
+          dias: [
+            {
+              ...planV1.dias[0],
+              id: 'dia-v2-1',
+              ocurrencias: [{ ...planV1.dias[0].ocurrencias[0], id: 'oc-v2-1' }],
+            },
+          ],
+        };
+        return respuestaJson(200, { plan: borradorV2, existente: false });
+      }
+      if (url.endsWith('/api/planes/plan-v2') && metodo === 'PUT') {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        borradorV2 = {
+          ...borradorV2,
+          nombre: body.nombre ?? 'Plan Piernas Junio',
+          revision: Number((borradorV2 as { revision: number }).revision) + 1,
+        };
+        return respuestaJson(200, { plan: borradorV2 });
+      }
+      if (url.endsWith('/api/planes/plan-v2/publicar') && metodo === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        motivoEnviado = body.motivoActualizacion ?? null;
+        publicadoV2 = {
+          ...borradorV2,
+          estado: 'PUBLICADO',
+          esBorradorActualizacion: false,
+          esVersionVigente: true,
+          esVersionAnterior: false,
+          condicionVigencia: 'VIGENTE',
+          fechaInicio: '2026-06-10',
+          fechaFin: '2026-06-23',
+          motivoActualizacion: motivoEnviado,
+          avisoSesionEnCurso: {
+            sesionId: 'ses-1',
+            versionPlan: 1,
+            mensaje:
+              'El alumno tiene un entrenamiento en curso iniciado con la versión v1. Esa sesión conservará su versión original; para aplicar la v2 inmediatamente, el alumno debe cancelar la sesión actual e iniciar una nueva.',
+          },
+        };
+        return respuestaJson(200, { plan: publicadoV2 });
+      }
+      return respuestaJson(404, { mensaje: `No mockeado: ${metodo} ${url}` });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Ir a Planes del alumno y abrir plan publicado v1
+    await waitFor(() => {
+      expect(screen.getByTestId('mis-alumnos-list')).toBeInTheDocument();
+    });
+    const btnPlanes = await screen.findByTestId('ver-planes-alumno-alu-1');
+    await user.click(btnPlanes);
+    await waitFor(() => {
+      expect(screen.getByTestId('abrir-plan-plan-v1')).toBeInTheDocument();
+    });
+    await user.click(screen.getByTestId('abrir-plan-plan-v1'));
+
+    // Pulsar "Modificar plan" en la vista publicada
+    await waitFor(() => {
+      expect(screen.getByTestId('modificar-plan-publicado-btn')).toBeInTheDocument();
+    });
+    await user.click(screen.getByTestId('modificar-plan-publicado-btn'));
+
+    // Se abre el borrador de actualización (v2) con fechas bloqueadas y botón "Publicar actualización"
+    await waitFor(() => {
+      expect(screen.getByTestId('banner-borrador-actualizacion')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('input-plan-fecha-inicio')).toBeDisabled();
+    expect(screen.getByTestId('select-plan-semanas')).toBeDisabled();
+    expect(screen.getByTestId('descartar-borrador-actualizacion-btn')).toBeInTheDocument();
+
+    // Publicar actualización con motivo breve
+    await user.click(screen.getByTestId('iniciar-publicacion-button'));
+    await waitFor(() => {
+      expect(screen.getByTestId('input-motivo-actualizacion')).toBeInTheDocument();
+    });
+    await user.type(
+      screen.getByTestId('input-motivo-actualizacion'),
+      'Cambio estocadas por prensa por molestia',
+    );
+    await user.click(screen.getByTestId('confirmar-publicar-submit'));
+
+    // Verificar versión v2 publicada, motivo enviado y aviso de sesión en curso
+    await waitFor(() => {
+      expect(screen.getByTestId('vista-plan-publicado-profesor')).toBeInTheDocument();
+    });
+    expect(motivoEnviado).toBe('Cambio estocadas por prensa por molestia');
+    expect(screen.getByTestId('badge-version-plan-publicado')).toHaveTextContent(
+      /Versión vigente \(v2\)/i,
+    );
+    expect(screen.getByTestId('aviso-sesion-en-curso-actualizacion')).toHaveTextContent(
+      /cancelar la sesión actual e iniciar una nueva/i,
+    );
   });
 });

@@ -163,9 +163,16 @@ export interface VistaCalentamientoEnSesionDto {
   notaCalentamiento: string | null;
 }
 
+export interface AvisoPlanActualizadoSesionDto {
+  planVigenteId: string;
+  versionVigente: number;
+  motivoActualizacion: string | null;
+}
+
 export interface VistaDetalleSesionDto extends VistaResumenSesionDto {
   calentamiento?: VistaCalentamientoEnSesionDto[];
   ejercicios: VistaEjercicioEnSesionDto[];
+  planActualizadoDisponible?: AvisoPlanActualizadoSesionDto | null;
 }
 
 export interface PaginaHistorialSesionesDto {
@@ -174,6 +181,41 @@ export interface PaginaHistorialSesionesDto {
   tamanoPagina: number;
   totalItems: number;
   totalPaginas: number;
+}
+
+export type EstadoDiaPlanAlumnoDto = 'SIN_REALIZAR' | 'EN_CURSO' | 'REALIZADO';
+
+export interface VistaEstadoDiaPlanAlumnoDto {
+  diaPlanId: string;
+  orden: number;
+  etiqueta: string;
+  estado: EstadoDiaPlanAlumnoDto;
+  sesionEnCursoId: string | null;
+  ultimaSesionFinalizadaId: string | null;
+  ultimaSesionFinalizadaEn: string | null;
+  cantidadFinalizadas: number;
+}
+
+export interface ResultadoEstadoDiasPlanAlumnoDto {
+  planId: string;
+  versionPlan: number;
+  semana: number | null;
+  dias: VistaEstadoDiaPlanAlumnoDto[];
+  sesiones: VistaResumenSesionDto[];
+}
+
+export interface ResultadoSeguimientoPlanProfesorDto {
+  alumnoId: string;
+  planId: string;
+  nombrePlan: string;
+  versionPlan: number;
+  modalidad: ModalidadPlan;
+  semanasPlan: number;
+  semana: number | null;
+  diasTotales: number;
+  diasRealizados: number;
+  dias: VistaEstadoDiaPlanAlumnoDto[];
+  sesiones: VistaResumenSesionDto[];
 }
 
 export interface EntradaSerieAvanceDto {
@@ -238,8 +280,23 @@ export interface VistaDiaPlanDto {
   ocurrencias: VistaOcurrenciaPlanDto[];
 }
 
+export interface AvisoSesionEnCursoPlanDto {
+  sesionId: string;
+  versionPlan: number;
+  mensaje: string;
+}
+
 export interface VistaResumenPlanDto {
   id: string;
+  seriePlanId?: string;
+  versionNumero?: number;
+  planBaseId?: string | null;
+  reemplazadoPorPlanId?: string | null;
+  reemplazadoEn?: string | null;
+  motivoActualizacion?: string | null;
+  esBorradorActualizacion?: boolean;
+  esVersionVigente?: boolean;
+  esVersionAnterior?: boolean;
   alumnoId: string;
   autorId: string;
   autorNombre: string;
@@ -260,6 +317,7 @@ export interface VistaResumenPlanDto {
 export interface VistaDetallePlanDto extends VistaResumenPlanDto {
   dias: VistaDiaPlanDto[];
   configuracionEstructuras?: VistaConfiguracionEstructuraDto[];
+  avisoSesionEnCurso?: AvisoSesionEnCursoPlanDto | null;
 }
 
 export interface EntradaOcurrenciaBorradorDto {
@@ -770,6 +828,7 @@ export const apiIdentidad = {
       revisionEsperada?: number;
       fechaInicio?: string | null;
       semanas?: number | null;
+      motivoActualizacion?: string | null;
     },
   ): Promise<VistaDetallePlanDto> {
     const data = await solicitarJson<{ plan: VistaDetallePlanDto }>(
@@ -781,6 +840,30 @@ export const apiIdentidad = {
       },
     );
     return data.plan;
+  },
+
+  async crearBorradorActualizacionPlan(
+    planId: string,
+  ): Promise<{ plan: VistaDetallePlanDto; existente: boolean }> {
+    return solicitarJson<{ plan: VistaDetallePlanDto; existente: boolean }>(
+      `/api/planes/${encodeURIComponent(planId)}/modificar`,
+      {
+        method: 'POST',
+        requiereCsrf: true,
+      },
+    );
+  },
+
+  async descartarBorradorActualizacionPlan(
+    planId: string,
+  ): Promise<{ descartado: boolean; planBaseId: string }> {
+    return solicitarJson<{ descartado: boolean; planBaseId: string }>(
+      `/api/planes/${encodeURIComponent(planId)}`,
+      {
+        method: 'DELETE',
+        requiereCsrf: true,
+      },
+    );
   },
 
   async listarMisPlanes(): Promise<{
@@ -838,6 +921,17 @@ export const apiIdentidad = {
       { method: 'GET' },
     );
     return data.sesion;
+  },
+
+  async obtenerEstadoDiasPlan(
+    planId: string,
+    semana: number | null,
+  ): Promise<ResultadoEstadoDiasPlanAlumnoDto> {
+    const qs = semana !== null ? `?semana=${encodeURIComponent(String(semana))}` : '';
+    return solicitarJson<ResultadoEstadoDiasPlanAlumnoDto>(
+      `/api/mis-sesiones/estado-plan/${encodeURIComponent(planId)}${qs}`,
+      { method: 'GET' },
+    );
   },
 
   async listarMisSesiones(pagina = 1): Promise<PaginaHistorialSesionesDto> {
@@ -925,6 +1019,18 @@ export const apiIdentidad = {
       { method: 'GET' },
     );
     return data.sesion;
+  },
+
+  async obtenerSeguimientoPlanProfesor(
+    alumnoId: string,
+    planId: string,
+    semana: number | null,
+  ): Promise<ResultadoSeguimientoPlanProfesorDto> {
+    const qs = semana !== null ? `?semana=${encodeURIComponent(String(semana))}` : '';
+    return solicitarJson<ResultadoSeguimientoPlanProfesorDto>(
+      `/api/alumnos/${encodeURIComponent(alumnoId)}/planes/${encodeURIComponent(planId)}/seguimiento${qs}`,
+      { method: 'GET' },
+    );
   },
 };
 

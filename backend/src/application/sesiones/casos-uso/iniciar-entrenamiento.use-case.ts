@@ -99,8 +99,22 @@ export class IniciarEntrenamientoUseCase {
           );
           await ctx.repositorioSesionEntrenamiento.guardar(sesionEnCursoExistente);
         }
+        const vistaExistente = construirVistaDetalleSesion(sesionEnCursoExistente);
+        const planSesion = await ctx.repositorioPlan.buscarPorId(sesionEnCursoExistente.planId);
+        if (planSesion && planSesion.estaReemplazado) {
+          const planVigente = ctx.repositorioPlan.buscarVersionVigentePorSerie
+            ? await ctx.repositorioPlan.buscarVersionVigentePorSerie(planSesion.seriePlanId)
+            : null;
+          if (planVigente) {
+            vistaExistente.planActualizadoDisponible = {
+              planVigenteId: planVigente.id,
+              versionVigente: planVigente.versionNumero,
+              motivoActualizacion: planVigente.motivoActualizacion,
+            };
+          }
+        }
         return {
-          sesion: construirVistaDetalleSesion(sesionEnCursoExistente),
+          sesion: vistaExistente,
           retomada: true,
         };
       }

@@ -25,8 +25,11 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
   const [alumnoSeleccionadoPlanes, setAlumnoSeleccionadoPlanes] = useState<AlumnoPropioDto | null>(
     null,
   );
+  const [planInicialParaPlanes, setPlanInicialParaPlanes] = useState<string | null>(null);
   const [alumnoSeleccionadoSesiones, setAlumnoSeleccionadoSesiones] =
     useState<AlumnoPropioDto | null>(null);
+  const [contextoSesionesPlanId, setContextoSesionesPlanId] = useState<string | null>(null);
+  const [volverAPlanesDesdeSesiones, setVolverAPlanesDesdeSesiones] = useState(false);
   const [alumnoSeleccionadoSeguimiento, setAlumnoSeleccionadoSeguimiento] =
     useState<AlumnoPropioDto | null>(null);
 
@@ -249,7 +252,18 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
     return (
       <ProfesorPlanesAlumnoSection
         alumno={alumnoActualizado}
-        onVolverAlumnos={() => setAlumnoSeleccionadoPlanes(null)}
+        planInicialId={planInicialParaPlanes}
+        onVolverAlumnos={() => {
+          setAlumnoSeleccionadoPlanes(null);
+          setPlanInicialParaPlanes(null);
+        }}
+        onVerSeguimientoPlan={(planId) => {
+          setAlumnoSeleccionadoPlanes(null);
+          setPlanInicialParaPlanes(planId);
+          setContextoSesionesPlanId(planId);
+          setVolverAPlanesDesdeSesiones(true);
+          setAlumnoSeleccionadoSesiones(alumnoActualizado);
+        }}
         onSesionExpirada={onSesionExpirada}
       />
     );
@@ -261,7 +275,23 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
     return (
       <ProfesorSesionesAlumnoSection
         alumno={alumnoActualizado}
-        onVolverAlumnos={() => setAlumnoSeleccionadoSesiones(null)}
+        planInicialId={contextoSesionesPlanId}
+        etiquetaVolver={volverAPlanesDesdeSesiones ? 'Volver al plan' : 'Volver a mis alumnos'}
+        onVolverAlumnos={() => {
+          setAlumnoSeleccionadoSesiones(null);
+          if (volverAPlanesDesdeSesiones) {
+            setVolverAPlanesDesdeSesiones(false);
+            setAlumnoSeleccionadoPlanes(alumnoActualizado);
+          } else {
+            setContextoSesionesPlanId(null);
+          }
+        }}
+        onModificarPlan={(planId) => {
+          setAlumnoSeleccionadoSesiones(null);
+          setVolverAPlanesDesdeSesiones(false);
+          setPlanInicialParaPlanes(planId);
+          setAlumnoSeleccionadoPlanes(alumnoActualizado);
+        }}
         onSesionExpirada={onSesionExpirada}
       />
     );
@@ -542,10 +572,14 @@ export const ProfesorMisAlumnosSection: React.FC<ProfesorMisAlumnosSectionProps>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => setAlumnoSeleccionadoSesiones(alumno)}
+                      onClick={() => {
+                        setContextoSesionesPlanId(null);
+                        setVolverAPlanesDesdeSesiones(false);
+                        setAlumnoSeleccionadoSesiones(alumno);
+                      }}
                       data-testid={`ver-sesiones-alumno-${alumno.id}`}
                     >
-                      Sesiones
+                      Ver seguimiento
                     </button>
                     <button
                       type="button"

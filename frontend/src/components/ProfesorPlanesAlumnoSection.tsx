@@ -17,7 +17,9 @@ import {
 
 interface ProfesorPlanesAlumnoSectionProps {
   alumno: AlumnoPropioDto;
+  planInicialId?: string | null;
   onVolverAlumnos: () => void;
+  onVerSeguimientoPlan?: (planId: string) => void;
   onSesionExpirada: (mensaje: string) => void;
 }
 
@@ -326,7 +328,9 @@ function serializarBorradorParaComparar(
 
 export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionProps> = ({
   alumno,
+  planInicialId = null,
   onVolverAlumnos,
+  onVerSeguimientoPlan,
   onSesionExpirada,
 }) => {
   const [planes, setPlanes] = useState<VistaResumenPlanDto[]>([]);
@@ -341,6 +345,16 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
   // Plan abierto (borrador o publicado)
   const [planAbierto, setPlanAbierto] = useState<VistaDetallePlanDto | null>(null);
   const [cargandoPlan, setCargandoPlan] = useState(false);
+  const [creandoActualizacion, setCreandoActualizacion] = useState(false);
+  const [descartandoBorrador, setDescartandoBorrador] = useState(false);
+  const [confirmandoDescartarBorrador, setConfirmandoDescartarBorrador] = useState(false);
+  const [motivoActualizacionTexto, setMotivoActualizacionTexto] = useState('');
+  const [errorAccionPlan, setErrorAccionPlan] = useState<string | null>(null);
+  const [avisoSesionEnCurso, setAvisoSesionEnCurso] = useState<{
+    sesionId: string;
+    versionPlan: number;
+    mensaje: string;
+  } | null>(null);
 
   // Navegación interna entre días: null = Plan completo (resumen general), string = id del día enfocado
   const [diaSeleccionadoId, setDiaSeleccionadoId] = useState<string | null>(null);
@@ -496,6 +510,9 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
       configsInit,
     );
     setMostrandoConfirmacionPublicar(false);
+    setConfirmandoDescartarBorrador(false);
+    setMotivoActualizacionTexto('');
+    setErrorAccionPlan(null);
     setErroresValidacionPublicar([]);
     setModalInfoEjercicio(null);
     setModalCatalogoDiaId(null);
@@ -560,6 +577,27 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
   useEffect(() => {
     cargarCatalogoActivo();
   }, [cargarCatalogoActivo]);
+
+  const planInicialAbiertoRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!planInicialId || planInicialAbiertoRef.current === planInicialId) {
+      return;
+    }
+    planInicialAbiertoRef.current = planInicialId;
+    setCargandoPlan(true);
+    apiIdentidad
+      .obtenerPlanProfesor(planInicialId)
+      .then((detalle) => {
+        setPlanAbierto(detalle);
+        sincronizarFormularioDesdePlan(detalle);
+      })
+      .catch(() => {
+        // Mantener listado si falla la apertura directa
+      })
+      .finally(() => {
+        setCargandoPlan(false);
+      });
+  }, [planInicialId, sincronizarFormularioDesdePlan]);
 
   const abrirPlan = async (planId: string) => {
     if (tieneCambiosSinGuardar) {
@@ -1169,6 +1207,7 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
     }
 
     setGuardandoBorrador(true);
+    setErrorAccionPlan(null);
     try {
       const actualizado = await apiIdentidad.guardarBorradorPlan(planAbierto.id, {
         revisionEsperada: planAbierto.revision,
@@ -1187,9 +1226,11 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
         onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
         return null;
       }
+      const msg = err instanceof Error ? err.message : 'No se pudo guardar el borrador.';
+      setErrorAccionPlan(msg);
       setMensajeFeedback({
         tipo: 'error',
-        texto: err instanceof Error ? err.message : 'No se pudo guardar el borrador.',
+        texto: msg,
       });
       return null;
     } finally {
@@ -1456,7 +1497,16 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
     if (!planAbierto) {
       return;
     }
+    const esActualizacion = Boolean(planAbierto.esBorradorActualizacion || planAbierto.planBaseId);
+    if (esActualizacion && motivoActualizacionTexto.trim().length < 3) {
+      setErrorAccionPlan(
+        'Ingresá un motivo breve de la actualización (al menos 3 caracteres) antes de publicar.',
+      );
+      return;
+    }
+
     setMensajeFeedback(null);
+    setErrorAccionPlan(null);
     setPublicandoPlan(true);
 
     try {
@@ -1465,28 +1515,112 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
         revisionEsperada: planAbierto.revision,
         fechaInicio: fechaInicioBorrador.trim().length > 0 ? fechaInicioBorrador.trim() : null,
         semanas: semanasNum,
+        motivoActualizacion: esActualizacion ? motivoActualizacionTexto.trim() : undefined,
       });
 
       setMostrandoConfirmacionPublicar(false);
       setPlanAbierto(publicado);
       sincronizarFormularioDesdePlan(publicado);
+      setAvisoSesionEnCurso(publicado.avisoSesionEnCurso ?? null);
       await cargarPlanesAlumno();
       setMensajeFeedback({
         tipo: 'exito',
-        texto: `El plan "${publicado.nombre}" fue publicado exitosamente (${formatearFechaArgentina(publicado.fechaInicio)} al ${formatearFechaArgentina(publicado.fechaFin)}) y ya está disponible para el alumno.`,
+        texto: esActualizacion
+          ? `Se publicó la versión v${publicado.versionNumero ?? 2} de "${publicado.nombre}" (${formatearFechaArgentina(publicado.fechaInicio)} al ${formatearFechaArgentina(publicado.fechaFin)}). Ya está vigente para nuevos entrenamientos.`
+          : `El plan "${publicado.nombre}" fue publicado exitosamente (${formatearFechaArgentina(publicado.fechaInicio)} al ${formatearFechaArgentina(publicado.fechaFin)}) y ya está disponible para el alumno.`,
       });
     } catch (err) {
       if (err instanceof ErrorApi && err.status === 401) {
         onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
         return;
       }
-      setMostrandoConfirmacionPublicar(false);
+      const msg = err instanceof Error ? err.message : 'No se pudo publicar el plan.';
+      setErrorAccionPlan(msg);
       setMensajeFeedback({
         tipo: 'error',
-        texto: err instanceof Error ? err.message : 'No se pudo publicar el plan.',
+        texto: msg,
       });
     } finally {
       setPublicandoPlan(false);
+    }
+  };
+
+  const manejarModificarPlanPublicado = async (planId: string) => {
+    if (creandoActualizacion) {
+      return;
+    }
+    setCreandoActualizacion(true);
+    setMensajeFeedback(null);
+    setErrorAccionPlan(null);
+    setAvisoSesionEnCurso(null);
+
+    try {
+      const { plan: borradorActualizacion, existente } =
+        await apiIdentidad.crearBorradorActualizacionPlan(planId);
+      setPlanAbierto(borradorActualizacion);
+      sincronizarFormularioDesdePlan(borradorActualizacion);
+      await cargarPlanesAlumno();
+      setMensajeFeedback({
+        tipo: 'exito',
+        texto: existente
+          ? `Se abrió el borrador de actualización ya existente (v${borradorActualizacion.versionNumero ?? 2}).`
+          : `Se creó el borrador de actualización (v${borradorActualizacion.versionNumero ?? 2}). Podés editar y guardar sin modificar todavía lo que ve el alumno.`,
+      });
+    } catch (err) {
+      if (err instanceof ErrorApi && err.status === 401) {
+        onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+        return;
+      }
+      const msg =
+        err instanceof Error ? err.message : 'No se pudo iniciar la modificación del plan.';
+      setErrorAccionPlan(msg);
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: msg,
+      });
+    } finally {
+      setCreandoActualizacion(false);
+    }
+  };
+
+  const manejarDescartarBorradorActualizacion = async () => {
+    if (!planAbierto || descartandoBorrador) {
+      return;
+    }
+    setDescartandoBorrador(true);
+    setMensajeFeedback(null);
+    setErrorAccionPlan(null);
+
+    try {
+      const res = await apiIdentidad.descartarBorradorActualizacionPlan(planAbierto.id);
+      setConfirmandoDescartarBorrador(false);
+      await cargarPlanesAlumno();
+      if (res.planBaseId) {
+        const base = await apiIdentidad.obtenerPlanProfesor(res.planBaseId);
+        setPlanAbierto(base);
+        sincronizarFormularioDesdePlan(base);
+      } else {
+        setPlanAbierto(null);
+      }
+      setMensajeFeedback({
+        tipo: 'exito',
+        texto:
+          'Borrador de actualización descartado. La versión publicada vigente no sufrió cambios.',
+      });
+    } catch (err) {
+      if (err instanceof ErrorApi && err.status === 401) {
+        onSesionExpirada('Su sesión ha expirado. Ingrese nuevamente.');
+        return;
+      }
+      const msg =
+        err instanceof Error ? err.message : 'No se pudo descartar el borrador de actualización.';
+      setErrorAccionPlan(msg);
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: msg,
+      });
+    } finally {
+      setDescartandoBorrador(false);
     }
   };
 
@@ -1600,43 +1734,80 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
           </div>
         ) : (
           <ul className="profesor-list" data-testid="planes-alumno-list">
-            {planes.map((plan) => (
-              <li
-                key={plan.id}
-                className="profesor-item"
-                data-testid={`plan-resumen-item-${plan.id}`}
-              >
-                <div className="profesor-info">
-                  <div className="profesor-title-row">
-                    <span className="profesor-name">{plan.nombre || '(Sin nombre)'}</span>
-                    <span
-                      className={`status-pill ${plan.estado === 'PUBLICADO' ? clasePillVigencia(plan.condicionVigencia) : 'pill-inactive'}`}
-                      data-testid={`plan-resumen-badge-${plan.id}`}
-                    >
+            {planes.map((plan) => {
+              const esBorradorAct = Boolean(
+                plan.estado === 'BORRADOR' && (plan.esBorradorActualizacion || plan.planBaseId),
+              );
+              const esVersionAnt = Boolean(
+                plan.estado === 'PUBLICADO' &&
+                  (plan.esVersionAnterior || plan.reemplazadoPorPlanId),
+              );
+              const versionLabel = `v${plan.versionNumero ?? 1}`;
+
+              return (
+                <li
+                  key={plan.id}
+                  className="profesor-item"
+                  data-testid={`plan-resumen-item-${plan.id}`}
+                >
+                  <div className="profesor-info">
+                    <div className="profesor-title-row">
+                      <span className="profesor-name">{plan.nombre || '(Sin nombre)'}</span>
+                      {plan.estado === 'PUBLICADO' && (
+                        <span className="status-pill pill-info">{versionLabel}</span>
+                      )}
+                      <span
+                        className={`status-pill ${
+                          esBorradorAct
+                            ? 'pill-info'
+                            : esVersionAnt
+                              ? 'pill-inactive'
+                              : plan.estado === 'PUBLICADO'
+                                ? clasePillVigencia(plan.condicionVigencia)
+                                : 'pill-inactive'
+                        }`}
+                        data-testid={`plan-resumen-badge-${plan.id}`}
+                      >
+                        {esBorradorAct
+                          ? `Borrador de actualización (${versionLabel})`
+                          : esVersionAnt
+                            ? `Versión anterior (${versionLabel})`
+                            : plan.estado === 'PUBLICADO'
+                              ? plan.condicionVigencia === 'VIGENTE'
+                                ? `Versión vigente (${versionLabel})`
+                                : `Publicado • ${formatearEtiquetaVigencia(plan.condicionVigencia)}`
+                              : 'Borrador'}
+                      </span>
+                    </div>
+                    <span className="profesor-email">
                       {plan.estado === 'PUBLICADO'
-                        ? `Publicado • ${formatearEtiquetaVigencia(plan.condicionVigencia)}`
-                        : 'Borrador'}
+                        ? `Vigencia: ${formatearFechaArgentina(plan.fechaInicio)} al ${formatearFechaArgentina(plan.fechaFin)} (${plan.semanas} sem.)`
+                        : `Inicio propuesto: ${formatearFechaArgentina(plan.fechaInicio) || 'Sin definir'} • Duración: ${plan.semanas ? `${plan.semanas} sem.` : 'Sin definir'}`}{' '}
+                      • {plan.cantidadDias} día(s) • Autor: {plan.autorNombre}
+                      {plan.motivoActualizacion
+                        ? ` • Motivo: ${plan.motivoActualizacion}`
+                        : ''}
                     </span>
                   </div>
-                  <span className="profesor-email">
-                    {plan.estado === 'PUBLICADO'
-                      ? `Vigencia: ${formatearFechaArgentina(plan.fechaInicio)} al ${formatearFechaArgentina(plan.fechaFin)} (${plan.semanas} sem.)`
-                      : `Inicio propuesto: ${formatearFechaArgentina(plan.fechaInicio) || 'Sin definir'} • Duración: ${plan.semanas ? `${plan.semanas} sem.` : 'Sin definir'}`}{' '}
-                    • {plan.cantidadDias} día(s) • Autor: {plan.autorNombre}
-                  </span>
-                </div>
-                <div className="profesor-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => abrirPlan(plan.id)}
-                    data-testid={`abrir-plan-${plan.id}`}
-                  >
-                    {plan.estado === 'BORRADOR' ? 'Editar borrador' : 'Ver plan publicado'}
-                  </button>
-                </div>
-              </li>
-            ))}
+                  <div className="profesor-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => abrirPlan(plan.id)}
+                      data-testid={`abrir-plan-${plan.id}`}
+                    >
+                      {esBorradorAct
+                        ? 'Continuar modificación'
+                        : plan.estado === 'BORRADOR'
+                          ? 'Editar borrador'
+                          : esVersionAnt
+                            ? 'Ver versión anterior'
+                            : 'Ver plan publicado'}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -1648,8 +1819,10 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
           <div className="plan-compact-header">
             <div className="plan-header-main">
               <div className="plan-header-pills">
-                <span className="status-pill pill-info">
-                  Borrador • Revisión #{planAbierto.revision} • Autor: {planAbierto.autorNombre}
+                <span className="status-pill pill-info" data-testid="badge-tipo-borrador">
+                  {planAbierto.esBorradorActualizacion || planAbierto.planBaseId
+                    ? `Borrador de actualización (v${planAbierto.versionNumero ?? 2}) • Revisión #${planAbierto.revision} • Autor: ${planAbierto.autorNombre}`
+                    : `Borrador • Revisión #${planAbierto.revision} • Autor: ${planAbierto.autorNombre}`}
                 </span>
                 <span className="status-pill pill-active">Alumno: {alumno.nombre}</span>
                 {guardandoBorrador ? (
@@ -1692,11 +1865,26 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
             </div>
 
             <div className="plan-header-actions">
+              {(planAbierto.esBorradorActualizacion || planAbierto.planBaseId) && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ color: '#b91c1c', borderColor: '#fecaca' }}
+                  onClick={() => {
+                    setErrorAccionPlan(null);
+                    setConfirmandoDescartarBorrador(true);
+                  }}
+                  disabled={guardandoBorrador || publicandoPlan || descartandoBorrador}
+                  data-testid="descartar-borrador-actualizacion-btn"
+                >
+                  Descartar borrador
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-secondary"
                 onClick={() => manejarGuardarBorrador()}
-                disabled={guardandoBorrador || publicandoPlan}
+                disabled={guardandoBorrador || publicandoPlan || descartandoBorrador}
                 data-testid="guardar-borrador-button"
               >
                 {guardandoBorrador ? 'Guardando...' : 'Guardar borrador'}
@@ -1705,13 +1893,76 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                 type="button"
                 className="btn btn-primary"
                 onClick={abrirVistaPreviaPublicacion}
-                disabled={guardandoBorrador || publicandoPlan}
+                disabled={guardandoBorrador || publicandoPlan || descartandoBorrador}
                 data-testid="iniciar-publicacion-button"
               >
-                Revisar y publicar plan
+                {planAbierto.esBorradorActualizacion || planAbierto.planBaseId
+                  ? 'Publicar actualización'
+                  : 'Revisar y publicar plan'}
               </button>
             </div>
           </div>
+
+          {(planAbierto.esBorradorActualizacion || planAbierto.planBaseId) && (
+            <div
+              className="alert alert-info"
+              style={{ marginBottom: '0.75rem' }}
+              data-testid="banner-borrador-actualizacion"
+            >
+              Estás editando un <strong>borrador de actualización (v{planAbierto.versionNumero ?? 2})</strong>.
+              Guardar cambios no modifica todavía el plan que ve el alumno; se aplicará recién al
+              publicar la actualización, conservando las fechas y semanas del período actual.
+            </div>
+          )}
+
+          {errorAccionPlan && (
+            <div
+              className="alert alert-error"
+              role="alert"
+              style={{ marginBottom: '0.75rem' }}
+              data-testid="error-accion-plan"
+            >
+              {errorAccionPlan}
+            </div>
+          )}
+
+          {confirmandoDescartarBorrador && (
+            <div
+              className="card confirm-banner"
+              role="region"
+              aria-label="Confirmar descarte de borrador de actualización"
+              data-testid="confirmar-descartar-borrador-modal"
+            >
+              <div>
+                <h3>¿Descartar borrador de actualización?</h3>
+                <p className="card-helper">
+                  Se eliminarán los cambios pendientes de esta modificación. La versión publicada
+                  vigente del plan y los entrenamientos del alumno no sufrirán ningún cambio.
+                </p>
+              </div>
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ background: '#dc2626', borderColor: '#dc2626' }}
+                  onClick={manejarDescartarBorradorActualizacion}
+                  disabled={descartandoBorrador}
+                  data-testid="confirmar-descartar-borrador-submit"
+                >
+                  {descartandoBorrador ? 'Descartando...' : 'Sí, descartar borrador'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setConfirmandoDescartarBorrador(false)}
+                  disabled={descartandoBorrador}
+                  data-testid="cancelar-descartar-borrador-btn"
+                >
+                  Seguir editando
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Validaciones pre-publicación */}
           {erroresValidacionPublicar.length > 0 && (
@@ -1738,12 +1989,45 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
               data-testid="confirmar-publicacion-modal"
             >
               <div>
-                <h3>Vista previa y confirmación de publicación</h3>
-                <p className="card-helper">
-                  Al publicar este plan, quedará visible para <strong>{alumno.nombre}</strong> y
-                  será <strong>inmutable</strong> (no podrá reemplazarse ni modificarse en este
-                  mismo período).
-                </p>
+                <h3>
+                  {planAbierto.esBorradorActualizacion || planAbierto.planBaseId
+                    ? `Confirmar publicación de actualización (v${planAbierto.versionNumero ?? 2})`
+                    : 'Vista previa y confirmación de publicación'}
+                </h3>
+                {planAbierto.esBorradorActualizacion || planAbierto.planBaseId ? (
+                  <>
+                    <p className="card-helper">
+                      Esta actualización creará la versión{' '}
+                      <strong>v{planAbierto.versionNumero ?? 2}</strong> para{' '}
+                      <strong>{alumno.nombre}</strong>, conservando las fechas y la versión anterior
+                      en el historial. Se aplicará a los <strong>nuevos entrenamientos</strong>; las
+                      sesiones ya iniciadas o finalizadas conservarán su versión original.
+                    </p>
+                    <div className="form-field" style={{ marginTop: '0.75rem' }}>
+                      <label htmlFor="motivo-actualizacion-plan">
+                        Motivo breve de la actualización (obligatorio)
+                      </label>
+                      <input
+                        id="motivo-actualizacion-plan"
+                        type="text"
+                        maxLength={300}
+                        placeholder="Ej. Reemplazo de estocadas por prensa por molestia en rodilla."
+                        value={motivoActualizacionTexto}
+                        onChange={(e) => {
+                          setMotivoActualizacionTexto(e.target.value);
+                          if (errorAccionPlan) setErrorAccionPlan(null);
+                        }}
+                        data-testid="input-motivo-actualizacion"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p className="card-helper">
+                    Al publicar, el plan quedará disponible para el alumno. Podrás actualizarlo
+                    mediante una nueva versión, conservando el historial de los entrenamientos
+                    anteriores.
+                  </p>
+                )}
                 <ul
                   className="card-helper"
                   style={{ marginTop: '0.5rem', marginBottom: '0.75rem' }}
@@ -1767,6 +2051,16 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   </li>
                 </ul>
               </div>
+              {errorAccionPlan && (
+                <div
+                  className="alert alert-error"
+                  role="alert"
+                  style={{ marginBottom: '0.5rem' }}
+                  data-testid="error-confirmar-publicacion"
+                >
+                  {errorAccionPlan}
+                </div>
+              )}
               <div className="form-actions">
                 <button
                   type="button"
@@ -1775,12 +2069,19 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   disabled={publicandoPlan}
                   data-testid="confirmar-publicar-submit"
                 >
-                  {publicandoPlan ? 'Publicando...' : 'Confirmar publicación'}
+                  {publicandoPlan
+                    ? 'Publicando...'
+                    : planAbierto.esBorradorActualizacion || planAbierto.planBaseId
+                      ? 'Confirmar publicación de actualización'
+                      : 'Confirmar publicación'}
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => setMostrandoConfirmacionPublicar(false)}
+                  onClick={() => {
+                    setMostrandoConfirmacionPublicar(false);
+                    setErrorAccionPlan(null);
+                  }}
                   disabled={publicandoPlan}
                   data-testid="cancelar-publicar-button"
                 >
@@ -1831,6 +2132,9 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                     type="date"
                     value={fechaInicioBorrador}
                     onChange={(e) => setFechaInicioBorrador(e.target.value)}
+                    disabled={Boolean(
+                      planAbierto.esBorradorActualizacion || planAbierto.planBaseId,
+                    )}
                     data-testid="input-plan-fecha-inicio"
                   />
                 </div>
@@ -1840,6 +2144,9 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                     id="plan-borrador-semanas"
                     value={semanasBorradorTexto}
                     onChange={(e) => manejarCambioSemanas(e.target.value)}
+                    disabled={Boolean(
+                      planAbierto.esBorradorActualizacion || planAbierto.planBaseId,
+                    )}
                     data-testid="select-plan-semanas"
                   >
                     <option value="">Sin definir en borrador</option>
@@ -2491,12 +2798,12 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                     <table className="plan-spreadsheet-table">
                       <thead>
                         <tr>
-                          <th style={{ width: '40px', textAlign: 'center' }}>#</th>
-                          <th style={{ minWidth: '210px' }}>Ejercicio</th>
-                          <th style={{ width: '95px', textAlign: 'center' }}>Series</th>
-                          <th style={{ width: '125px', textAlign: 'center' }}>Reps / Tiempo</th>
-                          <th style={{ minWidth: '180px' }}>Indicación opcional</th>
-                          <th style={{ width: '240px', textAlign: 'center' }}>Acciones</th>
+                          <th style={{ width: '32px', textAlign: 'center' }}>#</th>
+                          <th style={{ minWidth: '160px' }}>Ejercicio</th>
+                          <th style={{ width: '80px', textAlign: 'center' }}>Series</th>
+                          <th style={{ width: '110px', textAlign: 'center' }}>Reps / Tiempo</th>
+                          <th style={{ minWidth: '145px' }}>Indicación opcional</th>
+                          <th style={{ width: '205px', textAlign: 'center' }}>Acciones</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2739,34 +3046,34 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                   <table className="plan-spreadsheet-table">
                     <thead>
                       <tr>
-                        <th style={{ width: '40px', textAlign: 'center' }}>#</th>
+                        <th style={{ width: '32px', textAlign: 'center' }}>#</th>
                         {modalidadBorrador === 'CIRCUITO_SEMANAL' && (
-                          <th style={{ width: '85px', textAlign: 'center' }}>Bloque</th>
+                          <th style={{ width: '70px', textAlign: 'center' }}>Bloque</th>
                         )}
-                        <th style={{ minWidth: '220px' }}>Ejercicio</th>
+                        <th style={{ minWidth: '155px' }}>Ejercicio</th>
                         {modalidadBorrador === 'CIRCUITO_SEMANAL' ? (
                           <>
-                            <th style={{ minWidth: '200px', textAlign: 'center' }}>
+                            <th style={{ minWidth: '145px', textAlign: 'center' }}>
                               Prescripción (Semana {semanaVisualizadaBorrador})
                             </th>
-                            <th style={{ width: '150px', textAlign: 'center' }}>
+                            <th style={{ width: '120px', textAlign: 'center' }}>
                               Carga objetivo (kg)
                             </th>
-                            <th style={{ width: '130px', textAlign: 'center' }}>
+                            <th style={{ width: '86px', textAlign: 'center' }}>
                               Pausa post-vuelta
                             </th>
                           </>
                         ) : (
                           <>
-                            <th style={{ width: '100px', textAlign: 'center' }}>Series</th>
-                            <th style={{ width: '130px', textAlign: 'center' }}>Reps / Tiempo</th>
-                            <th style={{ width: '150px', textAlign: 'center' }}>
+                            <th style={{ width: '82px', textAlign: 'center' }}>Series</th>
+                            <th style={{ width: '110px', textAlign: 'center' }}>Reps / Tiempo</th>
+                            <th style={{ width: '120px', textAlign: 'center' }}>
                               Carga objetivo (kg)
                             </th>
-                            <th style={{ width: '120px', textAlign: 'center' }}>Descanso (seg)</th>
+                            <th style={{ width: '96px', textAlign: 'center' }}>Descanso (seg)</th>
                           </>
                         )}
-                        <th style={{ width: '160px', textAlign: 'center' }}>Acciones</th>
+                        <th style={{ width: '205px', textAlign: 'center' }}>Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -3477,8 +3784,17 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
           <div className="plan-compact-header">
             <div className="plan-header-main">
               <div className="plan-header-pills">
-                <span className="status-pill pill-active">
-                  Plan Publicado (Inmutable) • Autor: {planAbierto.autorNombre}
+                <span
+                  className={`status-pill ${
+                    planAbierto.esVersionAnterior || planAbierto.reemplazadoPorPlanId
+                      ? 'pill-inactive'
+                      : 'pill-active'
+                  }`}
+                  data-testid="badge-version-plan-publicado"
+                >
+                  {planAbierto.esVersionAnterior || planAbierto.reemplazadoPorPlanId
+                    ? `Versión anterior (v${planAbierto.versionNumero ?? 1}) • Autor: ${planAbierto.autorNombre}`
+                    : `Versión vigente (v${planAbierto.versionNumero ?? 1}) • Autor: ${planAbierto.autorNombre}`}
                 </span>
                 {planAbierto.modalidad === 'CIRCUITO_SEMANAL' && (
                   <span className="status-pill pill-info" style={{ fontWeight: 700 }}>
@@ -3502,6 +3818,15 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
               >
                 {planAbierto.nombre}
               </h2>
+              {planAbierto.motivoActualizacion && (
+                <p
+                  className="card-helper"
+                  style={{ margin: '0.25rem 0 0 0' }}
+                  data-testid="motivo-actualizacion-publicado"
+                >
+                  <strong>Motivo de la actualización:</strong> {planAbierto.motivoActualizacion}
+                </p>
+              )}
             </div>
             <div className="plan-header-actions">
               <span className="card-helper">
@@ -3509,8 +3834,58 @@ export const ProfesorPlanesAlumnoSection: React.FC<ProfesorPlanesAlumnoSectionPr
                 <strong>{formatearFechaArgentina(planAbierto.fechaFin)}</strong> (
                 {planAbierto.semanas} sem.)
               </span>
+              {onVerSeguimientoPlan && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onVerSeguimientoPlan(planAbierto.id)}
+                  data-testid="ver-seguimiento-desde-plan-btn"
+                >
+                  Ver seguimiento
+                </button>
+              )}
+              {!planAbierto.esVersionAnterior &&
+                !planAbierto.reemplazadoPorPlanId &&
+                planAbierto.condicionVigencia !== 'VENCIDO' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => manejarModificarPlanPublicado(planAbierto.id)}
+                    disabled={creandoActualizacion}
+                    data-testid="modificar-plan-publicado-btn"
+                  >
+                    {creandoActualizacion ? 'Abriendo borrador...' : 'Modificar plan'}
+                  </button>
+                )}
             </div>
           </div>
+
+          {errorAccionPlan && (
+            <div
+              className="alert alert-error"
+              role="alert"
+              style={{ marginBottom: '0.75rem' }}
+              data-testid="error-accion-plan"
+            >
+              {errorAccionPlan}
+            </div>
+          )}
+
+          {avisoSesionEnCurso && (
+            <div
+              className="alert alert-warning"
+              role="status"
+              style={{
+                background: '#fffbeb',
+                border: '1px solid #f59e0b',
+                color: '#92400e',
+                marginBottom: '0.75rem',
+              }}
+              data-testid="aviso-sesion-en-curso-actualizacion"
+            >
+              <strong>Aviso sobre entrenamiento en curso:</strong> {avisoSesionEnCurso.mensaje}
+            </div>
+          )}
 
           <div className="plan-meta-grid">
             <div className="plan-meta-col">

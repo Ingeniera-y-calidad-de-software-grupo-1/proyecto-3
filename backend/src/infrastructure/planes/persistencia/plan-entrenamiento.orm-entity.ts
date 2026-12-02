@@ -3,9 +3,29 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, UpdateDateColum
 @Entity({ name: 'planes_entrenamiento' })
 @Index('idx_planes_alumno_estado_inicio', ['alumnoId', 'estado', 'fechaInicio'])
 @Index('idx_planes_autor', ['autorId'])
+@Index('idx_planes_serie_estado', ['seriePlanId', 'estado'])
+@Index('idx_planes_plan_base', ['planBaseId'])
 export class PlanEntrenamientoOrmEntity {
   @PrimaryColumn({ type: 'varchar', length: 36 })
   public id!: string;
+
+  @Column({ name: 'serie_plan_id', type: 'varchar', length: 36 })
+  public seriePlanId!: string;
+
+  @Column({ name: 'version_numero', type: 'int', default: 1 })
+  public versionNumero!: number;
+
+  @Column({ name: 'plan_base_id', type: 'varchar', length: 36, nullable: true })
+  public planBaseId!: string | null;
+
+  @Column({ name: 'reemplazado_por_plan_id', type: 'varchar', length: 36, nullable: true })
+  public reemplazadoPorPlanId!: string | null;
+
+  @Column({ name: 'reemplazado_en', type: 'datetime', precision: 6, nullable: true })
+  public reemplazadoEn!: Date | null;
+
+  @Column({ name: 'motivo_actualizacion', type: 'varchar', length: 300, nullable: true })
+  public motivoActualizacion!: string | null;
 
   @Column({ name: 'alumno_id', type: 'varchar', length: 36 })
   public alumnoId!: string;

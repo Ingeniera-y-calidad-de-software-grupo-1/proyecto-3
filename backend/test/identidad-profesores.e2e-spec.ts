@@ -31,7 +31,9 @@ import { REPOSITORIO_SESION_AUTENTICACION } from '../src/application/identidad/c
 import { SERVICIO_HASH_CONTRASENA } from '../src/application/identidad/contratos/servicio-hash-contrasena.interface';
 import { UNIDAD_DE_TRABAJO } from '../src/application/identidad/contratos/unidad-de-trabajo.interface';
 import { VERIFICADOR_ASIGNACIONES_PROFESOR } from '../src/application/identidad/contratos/verificador-asignaciones-profesor.interface';
+import { CrearBorradorActualizacionPlanUseCase } from '../src/application/planes/casos-uso/crear-borrador-actualizacion-plan.use-case';
 import { CrearBorradorPlanUseCase } from '../src/application/planes/casos-uso/crear-borrador-plan.use-case';
+import { DescartarBorradorActualizacionUseCase } from '../src/application/planes/casos-uso/descartar-borrador-actualizacion.use-case';
 import { GuardarBorradorPlanUseCase } from '../src/application/planes/casos-uso/guardar-borrador-plan.use-case';
 import { ListarMisPlanesAlumnoUseCase } from '../src/application/planes/casos-uso/listar-mis-planes-alumno.use-case';
 import { ListarPlanesAlumnoProfesorUseCase } from '../src/application/planes/casos-uso/listar-planes-alumno-profesor.use-case';
@@ -45,8 +47,10 @@ import { IniciarEntrenamientoUseCase } from '../src/application/sesiones/casos-u
 import { RegistrarEncuestaWellnessUseCase } from '../src/application/sesiones/casos-uso/registrar-encuesta-wellness.use-case';
 import { ListarMisSesionesAlumnoUseCase } from '../src/application/sesiones/casos-uso/listar-mis-sesiones-alumno.use-case';
 import { ListarSesionesAlumnoProfesorUseCase } from '../src/application/sesiones/casos-uso/listar-sesiones-alumno-profesor.use-case';
+import { ObtenerEstadoDiasPlanAlumnoUseCase } from '../src/application/sesiones/casos-uso/obtener-estado-dias-plan-alumno.use-case';
 import { ObtenerMiSesionAlumnoUseCase } from '../src/application/sesiones/casos-uso/obtener-mi-sesion-alumno.use-case';
 import { ObtenerMiSesionEnCursoUseCase } from '../src/application/sesiones/casos-uso/obtener-mi-sesion-en-curso.use-case';
+import { ObtenerSeguimientoPlanProfesorUseCase } from '../src/application/sesiones/casos-uso/obtener-seguimiento-plan-profesor.use-case';
 import { ObtenerSesionProfesorUseCase } from '../src/application/sesiones/casos-uso/obtener-sesion-profesor.use-case';
 import { CorreoElectronico } from '../src/domain/identidad/correo-electronico.vo';
 import { Cuenta } from '../src/domain/identidad/cuenta.entity';
@@ -265,6 +269,14 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       reloj,
     );
     const publicarPlanUseCase = new PublicarPlanUseCase(unidadDeTrabajo, reloj);
+    const crearBorradorActualizacionPlanUseCase = new CrearBorradorActualizacionPlanUseCase(
+      unidadDeTrabajo,
+      generador,
+      reloj,
+    );
+    const descartarBorradorActualizacionUseCase = new DescartarBorradorActualizacionUseCase(
+      unidadDeTrabajo,
+    );
     const listarPlanesAlumnoProfesorUseCase = new ListarPlanesAlumnoProfesorUseCase(
       repoCuenta,
       repoAlumno,
@@ -313,6 +325,12 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       repoAlumno,
       repoSesionEntrenamiento,
     );
+    const obtenerEstadoDiasPlanAlumnoUseCase = new ObtenerEstadoDiasPlanAlumnoUseCase(
+      repoCuenta,
+      repoAlumno,
+      repoPlan,
+      repoSesionEntrenamiento,
+    );
     const listarSesionesAlumnoProfesorUseCase = new ListarSesionesAlumnoProfesorUseCase(
       repoCuenta,
       repoAlumno,
@@ -321,6 +339,12 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
     const obtenerSesionProfesorUseCase = new ObtenerSesionProfesorUseCase(
       repoCuenta,
       repoAlumno,
+      repoSesionEntrenamiento,
+    );
+    const obtenerSeguimientoPlanProfesorUseCase = new ObtenerSeguimientoPlanProfesorUseCase(
+      repoCuenta,
+      repoAlumno,
+      repoPlan,
       repoSesionEntrenamiento,
     );
 
@@ -422,6 +446,14 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
         { provide: GuardarBorradorPlanUseCase, useValue: guardarBorradorPlanUseCase },
         { provide: PublicarPlanUseCase, useValue: publicarPlanUseCase },
         {
+          provide: CrearBorradorActualizacionPlanUseCase,
+          useValue: crearBorradorActualizacionPlanUseCase,
+        },
+        {
+          provide: DescartarBorradorActualizacionUseCase,
+          useValue: descartarBorradorActualizacionUseCase,
+        },
+        {
           provide: ListarPlanesAlumnoProfesorUseCase,
           useValue: listarPlanesAlumnoProfesorUseCase,
         },
@@ -440,10 +472,18 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
         { provide: ListarMisSesionesAlumnoUseCase, useValue: listarMisSesionesAlumnoUseCase },
         { provide: ObtenerMiSesionAlumnoUseCase, useValue: obtenerMiSesionAlumnoUseCase },
         {
+          provide: ObtenerEstadoDiasPlanAlumnoUseCase,
+          useValue: obtenerEstadoDiasPlanAlumnoUseCase,
+        },
+        {
           provide: ListarSesionesAlumnoProfesorUseCase,
           useValue: listarSesionesAlumnoProfesorUseCase,
         },
         { provide: ObtenerSesionProfesorUseCase, useValue: obtenerSesionProfesorUseCase },
+        {
+          provide: ObtenerSeguimientoPlanProfesorUseCase,
+          useValue: obtenerSeguimientoPlanProfesorUseCase,
+        },
         { provide: RegistrarMedicionCorporalUseCase, useValue: registrarMedicionUseCase },
         { provide: EditarMedicionCorporalUseCase, useValue: editarMedicionUseCase },
         { provide: EliminarMedicionCorporalUseCase, useValue: eliminarMedicionUseCase },

@@ -1,6 +1,7 @@
 import { Ejercicio } from '../catalogo/ejercicio.entity';
 import { ModalidadEjercicio } from '../catalogo/modalidad-ejercicio.enum';
 import { BloqueEstructura, BLOQUES_ESTRUCTURA_VALIDOS } from './bloque-estructura.enum';
+import { CondicionVigenciaPlan } from './condicion-vigencia.enum';
 import {
   ConfiguracionEstructura,
   EntradaConfiguracionEstructura,
@@ -22,6 +23,12 @@ import { VigenciaPlan } from './vigencia-plan.vo';
 
 export interface PropiedadesPlanEntrenamiento {
   id: string;
+  seriePlanId?: string;
+  versionNumero?: number;
+  planBaseId?: string | null;
+  reemplazadoPorPlanId?: string | null;
+  reemplazadoEn?: Date | null;
+  motivoActualizacion?: string | null;
   alumnoId: string;
   autorId: string;
   estado: EstadoPlan;
@@ -36,6 +43,15 @@ export interface PropiedadesPlanEntrenamiento {
   dias: DiaPlan[];
   configuracionEstructuras?: ConfiguracionEstructura[];
   publicadoEn: Date | null;
+}
+
+export interface DatosCrearBorradorActualizacion {
+  id: string;
+  planBase: PlanEntrenamiento;
+  autorId: string;
+  fechaActualArgentina: string;
+  generarIdDia: () => string;
+  generarIdOcurrencia: () => string;
 }
 
 export interface DatosCrearBorradorPlan {
@@ -96,6 +112,8 @@ export interface DatosPublicarPlan {
   instantePublicacion: Date;
   ejerciciosPorId: ReadonlyMap<string, Ejercicio>;
   planesPublicadosExistentes: readonly PlanEntrenamiento[];
+  planBase?: PlanEntrenamiento | null;
+  motivoActualizacion?: string | null;
 }
 
 /**
@@ -112,6 +130,12 @@ export interface DatosPublicarPlan {
  */
 export class PlanEntrenamiento {
   private readonly _id: string;
+  private readonly _seriePlanId: string;
+  private readonly _versionNumero: number;
+  private readonly _planBaseId: string | null;
+  private _reemplazadoPorPlanId: string | null;
+  private _reemplazadoEn: Date | null;
+  private _motivoActualizacion: string | null;
   private readonly _alumnoId: string;
   private readonly _autorId: string;
   private _modalidad: ModalidadPlan;
@@ -129,6 +153,17 @@ export class PlanEntrenamiento {
 
   private constructor(props: PropiedadesPlanEntrenamiento) {
     this._id = props.id;
+    this._seriePlanId = (props.seriePlanId ?? props.id).trim() || props.id;
+    this._versionNumero =
+      typeof props.versionNumero === 'number' &&
+      Number.isInteger(props.versionNumero) &&
+      props.versionNumero >= 1
+        ? props.versionNumero
+        : 1;
+    this._planBaseId = props.planBaseId ?? null;
+    this._reemplazadoPorPlanId = props.reemplazadoPorPlanId ?? null;
+    this._reemplazadoEn = props.reemplazadoEn ?? null;
+    this._motivoActualizacion = props.motivoActualizacion ?? null;
     this._alumnoId = props.alumnoId;
     this._autorId = props.autorId;
     this._modalidad = props.modalidad ?? ModalidadPlan.INDIVIDUAL;
@@ -203,6 +238,12 @@ export class PlanEntrenamiento {
 
     return new PlanEntrenamiento({
       id: idLimpio,
+      seriePlanId: idLimpio,
+      versionNumero: 1,
+      planBaseId: null,
+      reemplazadoPorPlanId: null,
+      reemplazadoEn: null,
+      motivoActualizacion: null,
       alumnoId: alumnoIdLimpio,
       autorId: autorIdLimpio,
       modalidad,
@@ -216,6 +257,178 @@ export class PlanEntrenamiento {
       revision: 1,
       dias: diasIniciales,
       configuracionEstructuras: configsEstructuras,
+      publicadoEn: null,
+    });
+  }
+
+  /**
+   * Crea un borrador de actualización (nueva versión) a partir de una versión publicada vigente o futura,
+   * copiando íntegramente días, ejercicios, estructuras, prescripciones semanales, pausas y calentamiento.
+   * No reactiva planes vencidos ni permite bifurcar desde una versión ya reemplazada.
+   */
+  public static crearBorradorActualizacion(
+    datos: DatosCrearBorradorActualizacion,
+  ): PlanEntrenamiento {
+    const idLimpio = (datos.id ?? '').trim();
+    const autorIdLimpio = (datos.autorId ?? '').trim();
+    const base = datos.planBase;
+
+    if (!idLimpio || !autorIdLimpio) {
+      throw new ErrorDominioPlan(
+        'DATOS_PLAN_INVALIDOS',
+        'El borrador de actualización requiere identificador y profesor autor.',
+      );
+    }
+
+    if (base.estado !== EstadoPlan.PUBLICADO || !base.vigenciaPublicada) {
+      throw new ErrorDominioPlan(
+        'DATOS_PLAN_INVALIDOS',
+        'Solo se puede crear una actualización a partir de un plan publicado.',
+      );
+    }
+
+    if (base.estaReemplazado) {
+      throw new ErrorDominioPlan(
+        'PLAN_VERSION_DESACTUALIZADA',
+        'Esta versión del plan ya fue reemplazada por una versión más reciente. Actualizá la vista y modificá la versión vigente.',
+      );
+    }
+
+    const condicion = base.vigenciaPublicada.condicionVigencia(datos.fechaActualArgentina);
+    if (condicion === CondicionVigenciaPlan.VENCIDO) {
+      throw new ErrorDominioPlan(
+        'PLAN_VENCIDO_NO_MODIFICABLE',
+        'No se puede modificar un plan vencido. Para un nuevo período creá un plan nuevo.',
+      );
+    }
+
+    const duracionSemanas = base.vigenciaPublicada.semanas;
+    const esCircuito = base.modalidad === ModalidadPlan.CIRCUITO_SEMANAL;
+
+    const diasCopiados = base.dias.map((diaBase, idxDia) => {
+      const nuevoDiaId = datos.generarIdDia();
+
+      const ocurrenciasCopiadas = diaBase.ocurrencias.map((ocBase, idxOc) => {
+        const ficha = ocBase.fichaPublicada;
+        const presc = ocBase.prescripcionPublicada;
+        const datosBorrador = DatosPrescripcionBorrador.crear({
+          modalidadReferencia: ficha?.modalidad ?? ocBase.datosBorrador.modalidadReferencia,
+          admiteCargaReferencia: ficha?.admiteCarga ?? ocBase.datosBorrador.admiteCargaReferencia,
+          convencionCargaReferencia:
+            ficha?.convencionCarga ?? ocBase.datosBorrador.convencionCargaReferencia,
+          cantidadSeries: esCircuito
+            ? null
+            : (presc?.cantidadSeries ?? ocBase.datosBorrador.cantidadSeries),
+          repeticionesPrescritas: esCircuito
+            ? null
+            : (presc?.repeticionesPrescritas ?? ocBase.datosBorrador.repeticionesPrescritas),
+          segundosPrescritos: esCircuito
+            ? null
+            : (presc?.segundosPrescritos ?? ocBase.datosBorrador.segundosPrescritos),
+          descansoSegundos: esCircuito
+            ? null
+            : (presc?.descansoSegundos ?? ocBase.datosBorrador.descansoSegundos),
+          cargaKg: presc?.cargaKg?.valor ?? ocBase.datosBorrador.cargaKg?.valor ?? null,
+        });
+
+        return OcurrenciaPlan.crearEnBorrador({
+          id: datos.generarIdOcurrencia(),
+          ejercicioId: ocBase.ejercicioId,
+          orden: idxOc + 1,
+          seccion: SeccionDiaPlan.PRINCIPAL,
+          bloque: ocBase.bloque,
+          datosBorrador,
+        });
+      });
+
+      const calentamientoCopiado = diaBase.calentamiento.map((calBase, idxCal) => {
+        const ficha = calBase.fichaPublicada;
+        const presc = calBase.prescripcionPublicada;
+        const modalidadRef = ficha?.modalidad ?? calBase.datosBorrador.modalidadReferencia;
+        const datosBorrador = DatosPrescripcionBorrador.crear({
+          modalidadReferencia: modalidadRef,
+          admiteCargaReferencia:
+            ficha?.admiteCarga ?? calBase.datosBorrador.admiteCargaReferencia,
+          convencionCargaReferencia:
+            ficha?.convencionCarga ?? calBase.datosBorrador.convencionCargaReferencia,
+          cantidadSeries: presc?.cantidadSeries ?? calBase.datosBorrador.cantidadSeries,
+          repeticionesPrescritas:
+            modalidadRef === ModalidadEjercicio.REPETICIONES
+              ? (presc?.repeticionesPrescritas ?? calBase.datosBorrador.repeticionesPrescritas)
+              : null,
+          segundosPrescritos:
+            modalidadRef === ModalidadEjercicio.TIEMPO
+              ? (presc?.segundosPrescritos ?? calBase.datosBorrador.segundosPrescritos)
+              : null,
+          descansoSegundos: null,
+          cargaKg: null,
+        });
+
+        return OcurrenciaPlan.crearEnBorrador({
+          id: datos.generarIdOcurrencia(),
+          ejercicioId: calBase.ejercicioId,
+          orden: idxCal + 1,
+          seccion: SeccionDiaPlan.CALENTAMIENTO,
+          bloque: null,
+          notaCalentamiento: calBase.notaCalentamiento,
+          datosBorrador,
+        });
+      });
+
+      return DiaPlan.crear(nuevoDiaId, idxDia + 1, ocurrenciasCopiadas, calentamientoCopiado);
+    });
+
+    const configsCopiadas: ConfiguracionEstructura[] = [];
+    if (esCircuito) {
+      for (const confBase of base.configuracionEstructuras) {
+        configsCopiadas.push(
+          ConfiguracionEstructura.crear(
+            {
+              estructura: confBase.estructura,
+              micropausaSegundos: confBase.micropausaSegundos,
+              macropausaSegundos: confBase.macropausaSegundos,
+              semanas: confBase.semanas.map((s) => ({
+                semana: s.semana,
+                vueltas: s.vueltas,
+                repeticiones: s.repeticiones,
+                segundos: s.segundos,
+                rirObjetivo: s.rirObjetivo,
+              })),
+            },
+            duracionSemanas,
+          ),
+        );
+      }
+      if (configsCopiadas.length === 0) {
+        for (const bloque of BLOQUES_ESTRUCTURA_VALIDOS) {
+          configsCopiadas.push(
+            ConfiguracionEstructura.crear({ estructura: bloque }, duracionSemanas),
+          );
+        }
+      }
+    }
+
+    return new PlanEntrenamiento({
+      id: idLimpio,
+      seriePlanId: base.seriePlanId,
+      versionNumero: base.versionNumero + 1,
+      planBaseId: base.id,
+      reemplazadoPorPlanId: null,
+      reemplazadoEn: null,
+      motivoActualizacion: null,
+      alumnoId: base.alumnoId,
+      autorId: autorIdLimpio,
+      modalidad: base.modalidad,
+      estado: EstadoPlan.BORRADOR,
+      nombre: base.nombre,
+      objetivoEntrenamiento: base.objetivoEntrenamiento,
+      preparacionFisica: base.preparacionFisica,
+      fechaInicioPropuesta: base.vigenciaPublicada.fechaInicio,
+      semanas: duracionSemanas,
+      vigenciaPublicada: null,
+      revision: 1,
+      dias: diasCopiados,
+      configuracionEstructuras: configsCopiadas,
       publicadoEn: null,
     });
   }
@@ -482,6 +695,16 @@ export class PlanEntrenamiento {
       datos.semanas !== undefined
         ? PlanEntrenamiento.validarSemanasOpcional(datos.semanas)
         : this._semanas;
+
+    if (this._planBaseId !== null) {
+      if (nuevaFechaInicio !== this._fechaInicioPropuesta || nuevasSemanas !== this._semanas) {
+        throw new ErrorDominioPlan(
+          'DATOS_PLAN_INVALIDOS',
+          'En un borrador de actualización se conservan la fecha de inicio y la duración en semanas de la versión publicada.',
+        );
+      }
+    }
+
     const duracionSemanas = nuevasSemanas ?? this._semanas ?? 4;
 
     let nuevosDias: DiaPlan[] = this._dias;
@@ -801,18 +1024,66 @@ export class PlanEntrenamiento {
       );
     }
 
-    const fechaInicioFinal =
-      datos.fechaInicio !== undefined && datos.fechaInicio !== null && datos.fechaInicio !== ''
-        ? datos.fechaInicio
-        : this._fechaInicioPropuesta;
-    const semanasFinales =
-      datos.semanas !== undefined && datos.semanas !== null ? datos.semanas : this._semanas;
+    const esActualizacion = this._planBaseId !== null;
+    let vigencia: VigenciaPlan;
+    let motivoValidado: string | null = null;
+    let planBaseValidado: PlanEntrenamiento | null = null;
 
-    const vigencia = VigenciaPlan.crearParaPublicacion(
-      fechaInicioFinal,
-      semanasFinales,
-      datos.fechaActualArgentina,
-    );
+    if (esActualizacion) {
+      const base = datos.planBase ?? null;
+      if (!base || base.id !== this._planBaseId || base.estado !== EstadoPlan.PUBLICADO) {
+        throw new ErrorDominioPlan(
+          'PLAN_VERSION_DESACTUALIZADA',
+          'No se encontró la versión publicada base para esta actualización. Actualizá la vista y volvé a intentarlo.',
+        );
+      }
+      if (base.estaReemplazado) {
+        throw new ErrorDominioPlan(
+          'PLAN_VERSION_DESACTUALIZADA',
+          'Este borrador se creó sobre una versión anterior que ya fue reemplazada. Actualizá la vista y creá una modificación desde la versión vigente.',
+        );
+      }
+      if (
+        !base.vigenciaPublicada ||
+        base.vigenciaPublicada.condicionVigencia(datos.fechaActualArgentina) ===
+          CondicionVigenciaPlan.VENCIDO
+      ) {
+        throw new ErrorDominioPlan(
+          'PLAN_VENCIDO_NO_MODIFICABLE',
+          'No se puede publicar una actualización porque el plan base ya venció.',
+        );
+      }
+
+      const motivoLimpio =
+        typeof datos.motivoActualizacion === 'string' ? datos.motivoActualizacion.trim() : '';
+      if (motivoLimpio.length < 3 || motivoLimpio.length > 300) {
+        throw new ErrorDominioPlan(
+          'DATOS_PLAN_INVALIDOS',
+          'Para publicar una actualización debés indicar un motivo breve (entre 3 y 300 caracteres).',
+        );
+      }
+
+      vigencia = VigenciaPlan.reconstruir(
+        base.vigenciaPublicada.fechaInicio,
+        base.vigenciaPublicada.semanas,
+        base.vigenciaPublicada.fechaFin,
+      );
+      motivoValidado = motivoLimpio;
+      planBaseValidado = base;
+    } else {
+      const fechaInicioFinal =
+        datos.fechaInicio !== undefined && datos.fechaInicio !== null && datos.fechaInicio !== ''
+          ? datos.fechaInicio
+          : this._fechaInicioPropuesta;
+      const semanasFinales =
+        datos.semanas !== undefined && datos.semanas !== null ? datos.semanas : this._semanas;
+
+      vigencia = VigenciaPlan.crearParaPublicacion(
+        fechaInicioFinal,
+        semanasFinales,
+        datos.fechaActualArgentina,
+      );
+    }
 
     if (this._dias.length < 1 || this._dias.length > 5) {
       throw new ErrorDominioPlan(
@@ -830,9 +1101,15 @@ export class PlanEntrenamiento {
       }
     }
 
-    // Validar solapamiento de vigencia con otros planes ya publicados del mismo alumno (MCA-05.3, MR-09)
+    // Validar solapamiento de vigencia con otros planes publicados diferentes del mismo alumno (MCA-05.3, MR-09)
+    // Las versiones anteriores de la misma serie de plan no generan superposición con su actualización.
     for (const otroPlan of datos.planesPublicadosExistentes) {
-      if (otroPlan.id === this._id || otroPlan.estado !== EstadoPlan.PUBLICADO) {
+      if (
+        otroPlan.id === this._id ||
+        otroPlan.seriePlanId === this._seriePlanId ||
+        otroPlan.estado !== EstadoPlan.PUBLICADO ||
+        otroPlan.estaReemplazado
+      ) {
         continue;
       }
       const otraVigencia = otroPlan.vigenciaPublicada;
@@ -1051,12 +1328,34 @@ export class PlanEntrenamiento {
       item.ocurrencia.consolidarPublicacionInterno(item.ficha, item.prescripcion);
     }
 
+    if (planBaseValidado) {
+      planBaseValidado.marcarReemplazado(this._id, datos.instantePublicacion);
+      this._motivoActualizacion = motivoValidado;
+    }
+
     this._fechaInicioPropuesta = vigencia.fechaInicio;
     this._semanas = vigencia.semanas;
     this._vigenciaPublicada = vigencia;
     this._estado = EstadoPlan.PUBLICADO;
     this._publicadoEn = datos.instantePublicacion;
     this._revision += 1;
+  }
+
+  public marcarReemplazado(nuevoPlanId: string, instante: Date): void {
+    if (this._estado !== EstadoPlan.PUBLICADO) {
+      throw new ErrorDominioPlan(
+        'DATOS_PLAN_INVALIDOS',
+        'Solo una versión publicada del plan puede marcarse como reemplazada.',
+      );
+    }
+    if (this._reemplazadoPorPlanId !== null) {
+      throw new ErrorDominioPlan(
+        'PLAN_VERSION_DESACTUALIZADA',
+        'Esta versión del plan ya fue reemplazada anteriormente.',
+      );
+    }
+    this._reemplazadoPorPlanId = nuevoPlanId;
+    this._reemplazadoEn = instante;
   }
 
   private asegurarEnBorrador(): void {
@@ -1189,6 +1488,38 @@ export class PlanEntrenamiento {
 
   public get id(): string {
     return this._id;
+  }
+
+  public get seriePlanId(): string {
+    return this._seriePlanId;
+  }
+
+  public get versionNumero(): number {
+    return this._versionNumero;
+  }
+
+  public get planBaseId(): string | null {
+    return this._planBaseId;
+  }
+
+  public get reemplazadoPorPlanId(): string | null {
+    return this._reemplazadoPorPlanId;
+  }
+
+  public get reemplazadoEn(): Date | null {
+    return this._reemplazadoEn;
+  }
+
+  public get motivoActualizacion(): string | null {
+    return this._motivoActualizacion;
+  }
+
+  public get esBorradorActualizacion(): boolean {
+    return this._estado === EstadoPlan.BORRADOR && this._planBaseId !== null;
+  }
+
+  public get estaReemplazado(): boolean {
+    return this._reemplazadoPorPlanId !== null;
   }
 
   public get alumnoId(): string {

@@ -73,6 +73,15 @@ export interface VistaConfiguracionEstructuraDto {
 
 export interface VistaResumenPlan {
   id: string;
+  seriePlanId: string;
+  versionNumero: number;
+  planBaseId: string | null;
+  reemplazadoPorPlanId: string | null;
+  reemplazadoEn: string | null;
+  motivoActualizacion: string | null;
+  esBorradorActualizacion: boolean;
+  esVersionVigente: boolean;
+  esVersionAnterior: boolean;
   alumnoId: string;
   autorId: string;
   autorNombre: string;
@@ -90,9 +99,16 @@ export interface VistaResumenPlan {
   publicadoEn: string | null;
 }
 
+export interface AvisoSesionEnCursoPlan {
+  sesionId: string;
+  versionPlan: number;
+  mensaje: string;
+}
+
 export interface VistaDetallePlan extends VistaResumenPlan {
   dias: VistaDiaPlan[];
   configuracionEstructuras?: VistaConfiguracionEstructuraDto[];
+  avisoSesionEnCurso?: AvisoSesionEnCursoPlan | null;
 }
 
 /**
@@ -101,6 +117,9 @@ export interface VistaDetallePlan extends VistaResumenPlan {
 export interface RepositorioPlan {
   guardar(plan: PlanEntrenamiento): Promise<void>;
   buscarPorId(planId: string): Promise<PlanEntrenamiento | null>;
+  buscarBorradorActualizacionPorSerie?(seriePlanId: string): Promise<PlanEntrenamiento | null>;
+  buscarVersionVigentePorSerie?(seriePlanId: string): Promise<PlanEntrenamiento | null>;
+  eliminarBorrador?(planId: string): Promise<void>;
   listarPublicadosPorAlumno(alumnoId: string): Promise<PlanEntrenamiento[]>;
   listarResumenesPorAlumno(
     alumnoId: string,
