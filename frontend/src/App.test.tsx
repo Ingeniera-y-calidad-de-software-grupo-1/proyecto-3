@@ -541,6 +541,7 @@ describe('App - Identidad, Profesores, Alumnos y Reasignación (HU-01, HU-02, HU
     expect(screen.getByTestId('user-role')).toHaveTextContent('Alumno');
 
     const user = userEvent.setup();
+    await user.click(screen.getByTestId('user-menu-trigger'));
     await user.click(screen.getByTestId('nav-cambiar-contrasena'));
 
     await user.type(screen.getByLabelText('Contraseña actual'), 'ClaveActual123');
@@ -554,6 +555,7 @@ describe('App - Identidad, Profesores, Alumnos y Reasignación (HU-01, HU-02, HU
       );
     });
 
+    await user.click(screen.getByTestId('user-menu-trigger'));
     await user.click(screen.getByTestId('logout-button'));
 
     await waitFor(() => {

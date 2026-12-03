@@ -94,6 +94,8 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
 
   // Vista ampliada de un día (MCA-06.2)
   const [diaAmpliadoId, setDiaAmpliadoId] = useState<string | null>(null);
+  // Acordeón por día en "Estructura completa del plan" (comprimido por defecto)
+  const [diasExpandidos, setDiasExpandidos] = useState<Record<string, boolean>>({});
 
   // Detalle de ocurrencia y reproductor de video bajo demanda (MCA-06.3)
   const [ocurrenciaDetalleAbiertaId, setOcurrenciaDetalleAbiertaId] = useState<string | null>(null);
@@ -215,6 +217,7 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
       setCargandoDetalle(true);
       setErrorPlanes(null);
       setDiaAmpliadoId(null);
+      setDiasExpandidos({});
       setOcurrenciaDetalleAbiertaId(null);
       setOcurrenciaVideoReproduciendoId(null);
 
@@ -284,6 +287,13 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
     setDiaAmpliadoId(dia.id);
     setOcurrenciaDetalleAbiertaId(null);
     setOcurrenciaVideoReproduciendoId(null);
+  };
+
+  const alternarDiaAcordeon = (diaId: string) => {
+    setDiasExpandidos((prev) => ({
+      ...prev,
+      [diaId]: !prev[diaId],
+    }));
   };
 
   const volverVistaCompletaPlan = () => {
@@ -1173,30 +1183,76 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
               <div className="list-header">
                 <h3>Estructura completa del plan ({planDetalle.dias.length} día(s))</h3>
                 <span className="card-helper">
-                  Consultá el detalle de cada día o abrí su vista ampliada.
+                  Hacé clic en un día para desplegar sus ejercicios o abrí su vista ampliada.
                 </span>
               </div>
 
-              <div className="form-stack">
+              <div className="form-stack plan-dias-accordion-list">
                 {planDetalle.dias.map((dia) => {
                   const bloquesPresentes = (['E1', 'E2', 'E3'] as BloqueEstructura[]).filter((b) =>
                     dia.ocurrencias.some((oc) => (oc.bloque ?? 'E1') === b),
                   );
+                  const estaAbierto = Boolean(diasExpandidos[dia.id]);
+                  const cantCalentamiento = dia.calentamiento?.length ?? 0;
 
                   return (
-                    <div key={dia.id} className="card" data-testid={`alumno-card-dia-${dia.orden}`}>
-                      <div className="list-header">
-                        <div>
-                          <h4>{dia.etiqueta}</h4>
-                          <p className="card-helper">
-                            {dia.ocurrencias.length} ejercicio(s) prescrito(s) en este día.
-                          </p>
-                        </div>
-                        <div className="form-actions">
+                    <div
+                      key={dia.id}
+                      className={`card plan-dia-accordion-card ${estaAbierto ? 'is-open' : ''}`}
+                      data-testid={`alumno-card-dia-${dia.orden}`}
+                    >
+                      <div className="plan-dia-accordion-header">
+                        <button
+                          type="button"
+                          className="plan-dia-accordion-trigger"
+                          onClick={() => alternarDiaAcordeon(dia.id)}
+                          aria-expanded={estaAbierto}
+                          aria-controls={`dia-acordeon-panel-${dia.id}`}
+                          data-testid={`toggle-acordeon-dia-${dia.orden}`}
+                        >
+                          <span className="plan-dia-accordion-chevron-wrap" aria-hidden="true">
+                            <svg
+                              className="plan-dia-accordion-chevron"
+                              viewBox="0 0 20 20"
+                              width="18"
+                              height="18"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.1"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              focusable="false"
+                            >
+                              <polyline points="6 8 10 12 14 8" />
+                            </svg>
+                          </span>
+                          <span className="plan-dia-accordion-title-group">
+                            <span className="plan-dia-accordion-title-row">
+                              <h4>{dia.etiqueta}</h4>
+                              <span className="status-pill pill-info">
+                                {dia.ocurrencias.length} ejercicio(s)
+                              </span>
+                              {cantCalentamiento > 0 && (
+                                <span className="status-pill pill-warmup">
+                                  + {cantCalentamiento} calentamiento
+                                </span>
+                              )}
+                            </span>
+                            <span className="card-helper plan-dia-accordion-hint">
+                              {estaAbierto
+                                ? 'Hacé clic para contraer el detalle'
+                                : 'Hacé clic para ver los ejercicios del día'}
+                            </span>
+                          </span>
+                        </button>
+                        <div className="plan-dia-accordion-actions">
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
-                            onClick={() => abrirDiaAmpliado(dia)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              abrirDiaAmpliado(dia);
+                            }}
                             data-testid={`abrir-dia-ampliado-${dia.orden}`}
                           >
                             Abrir {dia.etiqueta}
@@ -1204,176 +1260,175 @@ export const AlumnoMisPlanesSection: React.FC<AlumnoMisPlanesSectionProps> = ({
                         </div>
                       </div>
 
-                      {/* Sección opcional de Calentamiento antes de los ejercicios principales */}
-                      {(dia.calentamiento?.length ?? 0) > 0 && (
+                      {estaAbierto && (
                         <div
-                          className="plan-warmup-box"
-                          style={{ marginTop: '0.75rem', marginBottom: '0.25rem' }}
-                          data-testid={`alumno-calentamiento-dia-${dia.orden}`}
+                          id={`dia-acordeon-panel-${dia.id}`}
+                          className="plan-dia-accordion-body"
+                          data-testid={`contenido-acordeon-dia-${dia.orden}`}
                         >
-                          <div className="plan-warmup-header" style={{ marginBottom: '0.45rem' }}>
-                            <strong style={{ color: '#92400e', fontSize: '0.92rem' }}>
-                              Calentamiento ({dia.calentamiento!.length})
-                            </strong>
-                            <span style={{ fontSize: '0.78rem', color: '#b45309' }}>
-                              Fijo para todas las semanas • Referencia previa a los bloques
-                            </span>
-                          </div>
-                          <ul className="profesor-list" style={{ gap: '0.45rem' }}>
-                            {dia.calentamiento!.map((cal) => (
-                              <li
-                                key={cal.id}
-                                className="profesor-item"
-                                style={{
-                                  padding: '0.55rem 0.75rem',
-                                  background: '#ffffff',
-                                  borderColor: '#fde68a',
-                                }}
-                                data-testid={`alumno-calentamiento-item-${dia.orden}-${cal.orden}`}
-                              >
-                                <div className="profesor-info">
-                                  <div className="profesor-title-row">
-                                    <span className="profesor-name" style={{ fontSize: '0.9rem' }}>
-                                      {cal.orden}. {cal.nombreEjercicio}
-                                    </span>
-                                    <span className="status-pill pill-info">
-                                      {cal.grupoMuscular}
-                                    </span>
-                                  </div>
-                                  <span className="profesor-email" style={{ color: '#334155' }}>
-                                    {cal.cantidadSeries} serie(s) ×{' '}
-                                    {cal.modalidad === 'REPETICIONES'
-                                      ? `${cal.repeticionesPrescritas} reps`
-                                      : `${cal.segundosPrescritos} seg`}
-                                    {cal.notaCalentamiento ? ` • ${cal.notaCalentamiento}` : ''}
-                                  </span>
-                                  {cal.indicaciones && (
-                                    <span
-                                      className="card-helper"
-                                      style={{ fontSize: '0.78rem', marginTop: '0.15rem' }}
-                                    >
-                                      Indicaciones: {cal.indicaciones}
-                                    </span>
-                                  )}
-                                </div>
-                                {cal.videoUrlExterna && (
-                                  <a
-                                    href={cal.videoUrlExterna}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="btn btn-outline btn-sm"
+                          {/* Sección opcional de Calentamiento antes de los ejercicios principales */}
+                          {cantCalentamiento > 0 && (
+                            <div
+                              className="plan-warmup-box"
+                              data-testid={`alumno-calentamiento-dia-${dia.orden}`}
+                            >
+                              <div className="plan-warmup-header" style={{ marginBottom: '0.45rem' }}>
+                                <strong style={{ color: '#92400e', fontSize: '0.92rem' }}>
+                                  Calentamiento ({dia.calentamiento!.length})
+                                </strong>
+                                <span style={{ fontSize: '0.78rem', color: '#b45309' }}>
+                                  Fijo para todas las semanas • Referencia previa a los bloques
+                                </span>
+                              </div>
+                              <ul className="profesor-list" style={{ gap: '0.45rem' }}>
+                                {dia.calentamiento!.map((cal) => (
+                                  <li
+                                    key={cal.id}
+                                    className="profesor-item"
+                                    style={{
+                                      padding: '0.55rem 0.75rem',
+                                      background: '#ffffff',
+                                      borderColor: '#fde68a',
+                                    }}
+                                    data-testid={`alumno-calentamiento-item-${dia.orden}-${cal.orden}`}
                                   >
-                                    Ver video ↗
-                                  </a>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
-                      {esCircuito ? (
-                        <div
-                          className="form-stack"
-                          style={{ marginTop: '0.75rem', gap: '0.75rem' }}
-                        >
-                          {bloquesPresentes.map((bloque, bIdx) => {
-                            const ocsBloque = dia.ocurrencias.filter(
-                              (oc) => (oc.bloque ?? 'E1') === bloque,
-                            );
-                            const cfg = planDetalle.configuracionEstructuras?.find(
-                              (c) => c.estructura === bloque,
-                            );
-                            const presc = cfg?.semanas?.find(
-                              (p) => p.semana === semanaSeleccionada,
-                            );
-                            const esUltimoBloque = bIdx === bloquesPresentes.length - 1;
-
-                            return (
-                              <div
-                                key={bloque}
-                                className="card"
-                                style={{
-                                  background: '#f8fafc',
-                                  padding: '0.75rem',
-                                  border: '1px solid #e2e8f0',
-                                }}
-                              >
-                                <div className="list-header" style={{ marginBottom: '0.5rem' }}>
-                                  <div>
-                                    <strong>
-                                      Estructura {bloque} ({ocsBloque.length} ejercicio(s))
-                                    </strong>
-                                    <p className="card-helper" style={{ margin: 0 }}>
-                                      Micropausa entre vueltas:{' '}
-                                      {cfg ? `${cfg.micropausaSegundos} seg` : '0 seg'}
-                                      {!esUltimoBloque && cfg
-                                        ? ` • Macropausa: ${cfg.macropausaSegundos} seg`
-                                        : ' • (Último bloque del día)'}
-                                    </p>
-                                  </div>
-                                  {presc && (
-                                    <span className="status-pill pill-info">
-                                      Semana {semanaSeleccionada}: {presc.vueltas} vueltas
-                                      {presc.repeticiones !== null
-                                        ? ` × ${presc.repeticiones} reps`
-                                        : ''}
-                                      {presc.segundos !== null ? ` × ${presc.segundos} seg` : ''}
-                                      {presc.rirObjetivo !== null
-                                        ? ` • RIR obj: ${presc.rirObjetivo}`
-                                        : ''}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <ul className="profesor-list">
-                                  {ocsBloque.map((oc) => (
-                                    <li key={oc.id} className="profesor-item">
-                                      <div className="profesor-info">
-                                        <span className="profesor-name">
-                                          #{oc.orden} • {oc.nombreEjercicio}
+                                    <div className="profesor-info">
+                                      <div className="profesor-title-row">
+                                        <span className="profesor-name" style={{ fontSize: '0.9rem' }}>
+                                          {cal.orden}. {cal.nombreEjercicio}
                                         </span>
-                                        <span className="profesor-email">
-                                          {oc.grupoMuscular} •{' '}
-                                          {presc
-                                            ? `${presc.vueltas} vueltas (series) × ${presc.repeticiones !== null ? `${presc.repeticiones} reps` : `${presc.segundos} seg`}`
-                                            : `${oc.cantidadSeries} series`}{' '}
-                                          {oc.admiteCarga && oc.cargaKg !== null
-                                            ? ` • Carga objetivo: ${oc.cargaKg} kg (${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)})`
-                                            : oc.admiteCarga
-                                              ? ` • ${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)} (sin carga fijada)`
-                                              : ' • Sin carga externa'}
+                                        <span className="status-pill pill-info">
+                                          {cal.grupoMuscular}
                                         </span>
                                       </div>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            );
-                          })}
+                                      <span className="profesor-email" style={{ color: '#334155' }}>
+                                        {cal.cantidadSeries} serie(s) ×{' '}
+                                        {cal.modalidad === 'REPETICIONES'
+                                          ? `${cal.repeticionesPrescritas} reps`
+                                          : `${cal.segundosPrescritos} seg`}
+                                        {cal.notaCalentamiento ? ` • ${cal.notaCalentamiento}` : ''}
+                                      </span>
+                                      {cal.indicaciones && (
+                                        <span
+                                          className="card-helper"
+                                          style={{ fontSize: '0.78rem', marginTop: '0.15rem' }}
+                                        >
+                                          Indicaciones: {cal.indicaciones}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {cal.videoUrlExterna && (
+                                      <a
+                                        href={cal.videoUrlExterna}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="btn btn-outline btn-sm"
+                                      >
+                                        Ver video ↗
+                                      </a>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {esCircuito ? (
+                            <div className="form-stack plan-dia-accordion-bloques">
+                              {bloquesPresentes.map((bloque, bIdx) => {
+                                const ocsBloque = dia.ocurrencias.filter(
+                                  (oc) => (oc.bloque ?? 'E1') === bloque,
+                                );
+                                const cfg = planDetalle.configuracionEstructuras?.find(
+                                  (c) => c.estructura === bloque,
+                                );
+                                const presc = cfg?.semanas?.find(
+                                  (p) => p.semana === semanaSeleccionada,
+                                );
+                                const esUltimoBloque = bIdx === bloquesPresentes.length - 1;
+
+                                return (
+                                  <div
+                                    key={bloque}
+                                    className="card plan-dia-accordion-bloque-card"
+                                  >
+                                    <div className="list-header" style={{ marginBottom: '0.5rem' }}>
+                                      <div>
+                                        <strong>
+                                          Estructura {bloque} ({ocsBloque.length} ejercicio(s))
+                                        </strong>
+                                        <p className="card-helper" style={{ margin: 0 }}>
+                                          Micropausa entre vueltas:{' '}
+                                          {cfg ? `${cfg.micropausaSegundos} seg` : '0 seg'}
+                                          {!esUltimoBloque && cfg
+                                            ? ` • Macropausa: ${cfg.macropausaSegundos} seg`
+                                            : ' • (Último bloque del día)'}
+                                        </p>
+                                      </div>
+                                      {presc && (
+                                        <span className="status-pill pill-info">
+                                          Semana {semanaSeleccionada}: {presc.vueltas} vueltas
+                                          {presc.repeticiones !== null
+                                            ? ` × ${presc.repeticiones} reps`
+                                            : ''}
+                                          {presc.segundos !== null ? ` × ${presc.segundos} seg` : ''}
+                                          {presc.rirObjetivo !== null
+                                            ? ` • RIR obj: ${presc.rirObjetivo}`
+                                            : ''}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <ul className="profesor-list">
+                                      {ocsBloque.map((oc) => (
+                                        <li key={oc.id} className="profesor-item">
+                                          <div className="profesor-info">
+                                            <span className="profesor-name">
+                                              #{oc.orden} • {oc.nombreEjercicio}
+                                            </span>
+                                            <span className="profesor-email">
+                                              {oc.grupoMuscular} •{' '}
+                                              {presc
+                                                ? `${presc.vueltas} vueltas (series) × ${presc.repeticiones !== null ? `${presc.repeticiones} reps` : `${presc.segundos} seg`}`
+                                                : `${oc.cantidadSeries} series`}{' '}
+                                              {oc.admiteCarga && oc.cargaKg !== null
+                                                ? ` • Carga objetivo: ${oc.cargaKg} kg (${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)})`
+                                                : oc.admiteCarga
+                                                  ? ` • ${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)} (sin carga fijada)`
+                                                  : ' • Sin carga externa'}
+                                            </span>
+                                          </div>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <ul className="profesor-list">
+                              {dia.ocurrencias.map((oc) => (
+                                <li key={oc.id} className="profesor-item">
+                                  <div className="profesor-info">
+                                    <span className="profesor-name">
+                                      #{oc.orden} • {oc.nombreEjercicio}
+                                    </span>
+                                    <span className="profesor-email">
+                                      {oc.grupoMuscular} • {oc.cantidadSeries} series ×{' '}
+                                      {oc.modalidad === 'REPETICIONES'
+                                        ? `${oc.repeticionesPrescritas} reps`
+                                        : `${oc.segundosPrescritos} seg`}{' '}
+                                      • Descanso: {oc.descansoSegundos} seg
+                                      {oc.admiteCarga && oc.cargaKg !== null
+                                        ? ` • ${oc.cargaKg} kg (${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)})`
+                                        : ''}
+                                    </span>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
-                      ) : (
-                        <ul className="profesor-list" style={{ marginTop: '0.75rem' }}>
-                          {dia.ocurrencias.map((oc) => (
-                            <li key={oc.id} className="profesor-item">
-                              <div className="profesor-info">
-                                <span className="profesor-name">
-                                  #{oc.orden} • {oc.nombreEjercicio}
-                                </span>
-                                <span className="profesor-email">
-                                  {oc.grupoMuscular} • {oc.cantidadSeries} series ×{' '}
-                                  {oc.modalidad === 'REPETICIONES'
-                                    ? `${oc.repeticionesPrescritas} reps`
-                                    : `${oc.segundosPrescritos} seg`}{' '}
-                                  • Descanso: {oc.descansoSegundos} seg
-                                  {oc.admiteCarga && oc.cargaKg !== null
-                                    ? ` • ${oc.cargaKg} kg (${formatearConvencionCarga(oc.admiteCarga, oc.convencionCarga)})`
-                                    : ''}
-                                </span>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
                       )}
                     </div>
                   );

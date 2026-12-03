@@ -56,8 +56,8 @@ export const AlumnoInicioSection: React.FC<AlumnoInicioSectionProps> = ({
           </div>
         )}
         <p className="card-helper">
-          Desde la barra superior podés consultar tus planes publicados, administrar tu contraseña
-          personal o cerrar tu sesión de forma segura.
+          Desde la barra superior podés consultar tus planes publicados, y desde tu menú de perfil
+          administrar tu contraseña personal o cerrar tu sesión de forma segura.
         </p>
       </div>
     </section>
