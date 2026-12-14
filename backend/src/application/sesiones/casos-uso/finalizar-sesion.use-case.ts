@@ -19,9 +19,9 @@ export interface ComandoFinalizarSesion {
 /**
  * Caso de uso HU-07 (MCA-07.3, MCA-07.5, MCA-06.5, MR-13, MR-14, MR-17, DOC-03-DOM §7 / §9):
  * Finaliza la sesión de entrenamiento del alumno autenticado y activo, validando:
- * - Cero series pendientes.
- * - Al menos una serie realizada en la sesión.
- * - Percepción de esfuerzo informada en cada ocurrencia con al menos una serie realizada.
+ * - Encuesta de bienestar (Wellness) previa registrada.
+ * - Valoración final (FACIL, ADECUADA, DIFICIL o NO_COMPLETADO) informada en cada ocurrencia
+ *   principal (salvo compatibilidad histórica cuando todas sus series fueron omitidas).
  *
  * Calcula el ResultadoSemaforo de cada ocurrencia mediante ClasificadorEjecucion en el backend.
  * Repetir finalizar sobre una sesión ya FINALIZADA es idempotente.
@@ -34,7 +34,21 @@ export class FinalizarSesionUseCase {
 
   public async ejecutar(comando: ComandoFinalizarSesion): Promise<VistaDetalleSesion> {
     return this.unidadDeTrabajo.ejecutarEnTransaccion(async (ctx) => {
+      const sesionPreliminar = await ctx.repositorioSesionEntrenamiento.buscarPorId(
+        comando.sesionId,
+      );
+      if (!sesionPreliminar) {
+        throw new ErrorDominioSesion(
+          'SESION_NO_ENCONTRADA',
+          'La sesión de entrenamiento solicitada no existe.',
+        );
+      }
+
+      // Jerarquía global de bloqueos: alumno -> cuentas -> sesión
+      await ctx.bloquearAlumno(sesionPreliminar.alumnoId);
+      await ctx.bloquearCuentasEnOrden([comando.cuentaAlumnoAutenticadoId]);
       await ctx.bloquearSesionEntrenamiento(comando.sesionId);
+
       const sesion = await ctx.repositorioSesionEntrenamiento.buscarPorId(comando.sesionId);
       if (!sesion) {
         throw new ErrorDominioSesion(
@@ -42,9 +56,6 @@ export class FinalizarSesionUseCase {
           'La sesión de entrenamiento solicitada no existe.',
         );
       }
-
-      await ctx.bloquearAlumno(sesion.alumnoId);
-      await ctx.bloquearCuentasEnOrden([comando.cuentaAlumnoAutenticadoId]);
 
       const cuenta = await ctx.repositorioCuenta.buscarPorId(comando.cuentaAlumnoAutenticadoId);
       if (!cuenta || !cuenta.estaActiva()) {

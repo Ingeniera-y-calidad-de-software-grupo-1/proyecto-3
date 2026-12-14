@@ -39,20 +39,36 @@ export class PublicarPlanUseCase {
 
   public async ejecutar(comando: ComandoPublicarPlan): Promise<VistaDetallePlan> {
     return this.unidadDeTrabajo.ejecutarEnTransaccion(async (ctx) => {
-      await ctx.bloquearPlan(comando.planId);
-      const plan = await ctx.repositorioPlan.buscarPorId(comando.planId);
-      if (!plan) {
+      const planPreliminar = await ctx.repositorioPlan.buscarPorId(comando.planId);
+      if (!planPreliminar) {
         throw new ErrorDominioPlan('PLAN_NO_ENCONTRADO', 'El plan solicitado no existe.');
       }
 
-      // Bloquear al alumno serializa todas las publicaciones concurrentes para el mismo alumno (MCA-05.3, DOC-03-DOM §9)
-      await ctx.bloquearAlumno(plan.alumnoId);
-      const alumno = await ctx.repositorioAlumno.buscarPorId(plan.alumnoId);
+      const alumnoPreliminar = await ctx.repositorioAlumno.buscarPorId(planPreliminar.alumnoId);
+      if (!alumnoPreliminar) {
+        throw new ErrorDominioPlan('PLAN_NO_ENCONTRADO', 'El alumno titular del plan no existe.');
+      }
+
+      // Jerarquía global de bloqueos: alumno -> cuentas -> planes ordenados -> ejercicios ordenados
+      await ctx.bloquearAlumno(planPreliminar.alumnoId);
+      await ctx.bloquearCuentasEnOrden([comando.profesorAutenticadoId, alumnoPreliminar.cuentaId]);
+
+      const planesIdsABloquear = Array.from(
+        new Set([comando.planId, planPreliminar.planBaseId].filter((id): id is string => Boolean(id))),
+      ).sort((a, b) => a.localeCompare(b));
+      for (const idPlan of planesIdsABloquear) {
+        await ctx.bloquearPlan(idPlan);
+      }
+
+      const alumno = await ctx.repositorioAlumno.buscarPorId(planPreliminar.alumnoId);
       if (!alumno) {
         throw new ErrorDominioPlan('PLAN_NO_ENCONTRADO', 'El alumno titular del plan no existe.');
       }
 
-      await ctx.bloquearCuentasEnOrden([comando.profesorAutenticadoId, alumno.cuentaId]);
+      const plan = await ctx.repositorioPlan.buscarPorId(comando.planId);
+      if (!plan) {
+        throw new ErrorDominioPlan('PLAN_NO_ENCONTRADO', 'El plan solicitado no existe.');
+      }
 
       const cuentaProfesor = await ctx.repositorioCuenta.buscarPorId(comando.profesorAutenticadoId);
       if (!cuentaProfesor || !cuentaProfesor.estaActiva()) {
@@ -108,7 +124,6 @@ export class PublicarPlanUseCase {
       let planBase: import('../../../domain/planes/plan-entrenamiento.entity').PlanEntrenamiento | null =
         null;
       if (plan.planBaseId) {
-        await ctx.bloquearPlan(plan.planBaseId);
         planBase = await ctx.repositorioPlan.buscarPorId(plan.planBaseId);
       }
 

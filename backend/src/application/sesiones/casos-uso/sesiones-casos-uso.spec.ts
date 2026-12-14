@@ -714,7 +714,7 @@ describe('Casos de uso de Sesiones de Entrenamiento (HU-06, HU-07, MCA-09.1, MR-
       finalizarUseCase.ejecutar({
         cuentaAlumnoAutenticadoId: alumnoCuenta.id,
         sesionId: inicio.sesion.id,
-        revisionEsperada: 1,
+        revisionEsperada: 2,
         ejercicios: [
           { ejercicioEnSesionId: ej1Id, percepcion: PercepcionEsfuerzo.DIFICIL },
           { ejercicioEnSesionId: ej2Id, percepcion: null },
@@ -726,7 +726,7 @@ describe('Casos de uso de Sesiones de Entrenamiento (HU-06, HU-07, MCA-09.1, MR-
     const finalizada = await finalizarUseCase.ejecutar({
       cuentaAlumnoAutenticadoId: alumnoCuenta.id,
       sesionId: inicio.sesion.id,
-      revisionEsperada: 1,
+      revisionEsperada: 2,
       ejercicios: [
         { ejercicioEnSesionId: ej1Id, percepcion: PercepcionEsfuerzo.DIFICIL },
         { ejercicioEnSesionId: ej2Id, percepcion: PercepcionEsfuerzo.NO_COMPLETADO },
@@ -773,7 +773,7 @@ describe('Casos de uso de Sesiones de Entrenamiento (HU-06, HU-07, MCA-09.1, MR-
     const guardadaAntigua = await guardarAvanceUseCase.ejecutar({
       cuentaAlumnoAutenticadoId: alumnoCuenta.id,
       sesionId: inicio.sesion.id,
-      revisionEsperada: 1,
+      revisionEsperada: 2,
       ejercicios: [
         {
           ejercicioEnSesionId: ej1Id,

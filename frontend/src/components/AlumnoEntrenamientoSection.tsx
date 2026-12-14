@@ -188,7 +188,10 @@ export const AlumnoEntrenamientoSection: React.FC<AlumnoEntrenamientoSectionProp
     setRegistrandoWellness(true);
     setErrorOperacion(null);
     try {
-      const respuesta = await apiIdentidad.registrarWellnessSesion(sesion.id, datos);
+      const respuesta = await apiIdentidad.registrarWellnessSesion(sesion.id, {
+        ...datos,
+        revisionEsperada: sesion.revision,
+      });
       setSesion(respuesta.sesion);
       onActualizarSesion(respuesta.sesion);
       setMensajeExito('Encuesta Wellness registrada correctamente. ¡Buen entrenamiento!');

@@ -36,19 +36,30 @@ export class CrearBorradorActualizacionPlanUseCase {
     comando: ComandoCrearBorradorActualizacionPlan,
   ): Promise<ResultadoCrearBorradorActualizacion> {
     return this.unidadDeTrabajo.ejecutarEnTransaccion(async (ctx) => {
+      const planBasePreliminar = await ctx.repositorioPlan.buscarPorId(comando.planBaseId);
+      if (!planBasePreliminar) {
+        throw new ErrorDominioPlan('PLAN_NO_ENCONTRADO', 'El plan solicitado no existe.');
+      }
+
+      const alumnoPreliminar = await ctx.repositorioAlumno.buscarPorId(planBasePreliminar.alumnoId);
+      if (!alumnoPreliminar) {
+        throw new ErrorDominioPlan('PLAN_NO_ENCONTRADO', 'El alumno titular del plan no existe.');
+      }
+
+      // Jerarquía global de bloqueos: alumno -> cuentas -> plan
+      await ctx.bloquearAlumno(planBasePreliminar.alumnoId);
+      await ctx.bloquearCuentasEnOrden([comando.profesorAutenticadoId, alumnoPreliminar.cuentaId]);
       await ctx.bloquearPlan(comando.planBaseId);
+
       const planBase = await ctx.repositorioPlan.buscarPorId(comando.planBaseId);
       if (!planBase) {
         throw new ErrorDominioPlan('PLAN_NO_ENCONTRADO', 'El plan solicitado no existe.');
       }
 
-      await ctx.bloquearAlumno(planBase.alumnoId);
       const alumno = await ctx.repositorioAlumno.buscarPorId(planBase.alumnoId);
       if (!alumno) {
         throw new ErrorDominioPlan('PLAN_NO_ENCONTRADO', 'El alumno titular del plan no existe.');
       }
-
-      await ctx.bloquearCuentasEnOrden([comando.profesorAutenticadoId, alumno.cuentaId]);
 
       const cuentaProfesor = await ctx.repositorioCuenta.buscarPorId(comando.profesorAutenticadoId);
       if (!cuentaProfesor || !cuentaProfesor.estaActiva()) {

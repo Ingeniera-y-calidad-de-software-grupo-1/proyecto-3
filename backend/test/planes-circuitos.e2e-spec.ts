@@ -504,8 +504,12 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
   });
 
   afterAll(async () => {
-    await app.close();
-    await dataSource.destroy();
+    if (app) {
+      await app.close();
+    }
+    if (dataSource && dataSource.isInitialized) {
+      await dataSource.destroy();
+    }
   });
 
   beforeEach(async () => {
@@ -1538,5 +1542,250 @@ describe('Integración HTTP + MySQL: Planes por Circuitos y Semanas (E2E en gym_
     expect(resFin.body.sesion.estado).toBe('FINALIZADA');
     expect(resFin.body.sesion.resumenSemaforo).toEqual({ verdes: 1, amarillos: 0, rojos: 0 });
     expect(resFin.body.sesion.calentamiento).toHaveLength(1);
+  });
+
+  it('concurrencia MySQL (DDD-02 y DDD-03): serializa Wellness vs cierre/revisión y publicación/modificación/reasignación sin deadlocks', async () => {
+    const sufijo = Date.now();
+    const adminAuth = await autenticarEnServidor(app, 'admin@gimnasio.local', 'Admin1234!');
+
+    // Crear Profesores A y B
+    const resProfeA = await request(app.getHttpServer())
+      .post('/api/profesores')
+      .set('Cookie', adminAuth.cookies)
+      .set('X-CSRF-Token', adminAuth.csrfToken)
+      .send({
+        nombre: 'Profe Concurrencia A',
+        correo: `profe.conc.a.${sufijo}@gimnasio.local`,
+        contrasenaInicial: 'Profe1234!',
+      })
+      .expect(201);
+
+    const resProfeB = await request(app.getHttpServer())
+      .post('/api/profesores')
+      .set('Cookie', adminAuth.cookies)
+      .set('X-CSRF-Token', adminAuth.csrfToken)
+      .send({
+        nombre: 'Profe Concurrencia B',
+        correo: `profe.conc.b.${sufijo}@gimnasio.local`,
+        contrasenaInicial: 'Profe1234!',
+      })
+      .expect(201);
+    const profeBId = resProfeB.body.profesor.id as string;
+    expect(resProfeA.body.profesor.id).toBeTruthy();
+
+    const profeAAuth = await autenticarEnServidor(
+      app,
+      `profe.conc.a.${sufijo}@gimnasio.local`,
+      'Profe1234!',
+    );
+
+    const resAlumno = await request(app.getHttpServer())
+      .post('/api/alumnos')
+      .set('Cookie', profeAAuth.cookies)
+      .set('X-CSRF-Token', profeAAuth.csrfToken)
+      .send({
+        nombre: 'Alumno Concurrencia',
+        correo: `alumno.conc.${sufijo}@gimnasio.local`,
+        contrasenaInicial: 'Alumno1234!',
+      })
+      .expect(201);
+    const alumnoId = resAlumno.body.alumno.id as string;
+
+    const alumnoAuth = await autenticarEnServidor(
+      app,
+      `alumno.conc.${sufijo}@gimnasio.local`,
+      'Alumno1234!',
+    );
+
+    const resEj = await request(app.getHttpServer())
+      .post('/api/ejercicios')
+      .set('Cookie', profeAAuth.cookies)
+      .set('X-CSRF-Token', profeAAuth.csrfToken)
+      .send({
+        nombre: `Sentadilla Conc ${sufijo}`,
+        grupoMuscular: 'Piernas',
+        modalidad: 'REPETICIONES',
+        admiteCarga: true,
+        convencionCarga: 'TOTAL',
+      })
+      .expect(201);
+    const ejId = resEj.body.ejercicio.id as string;
+
+    // Crear y publicar plan v1
+    const resPlan = await request(app.getHttpServer())
+      .post(`/api/alumnos/${alumnoId}/planes`)
+      .set('Cookie', profeAAuth.cookies)
+      .set('X-CSRF-Token', profeAAuth.csrfToken)
+      .send({
+        modalidad: 'CIRCUITO_SEMANAL',
+        nombre: 'Plan Concurrencia',
+        objetivoEntrenamiento: 'Fuerza',
+        semanas: 2,
+      })
+      .expect(201);
+    const planV1Id = resPlan.body.plan.id as string;
+
+    const hoyArgentina = new Date().toLocaleDateString('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+    });
+    const resGuardar = await request(app.getHttpServer())
+      .put(`/api/planes/${planV1Id}`)
+      .set('Cookie', profeAAuth.cookies)
+      .set('X-CSRF-Token', profeAAuth.csrfToken)
+      .send({
+        revisionEsperada: resPlan.body.plan.revision,
+        modalidad: 'CIRCUITO_SEMANAL',
+        nombre: 'Plan Concurrencia',
+        objetivoEntrenamiento: 'Fuerza',
+        fechaInicioPropuesta: hoyArgentina,
+        semanas: 2,
+        configuracionEstructuras: [
+          {
+            estructura: 'E1',
+            micropausaSegundos: 30,
+            macropausaSegundos: 90,
+            semanas: [
+              { semana: 1, vueltas: 2, repeticiones: 8, segundos: null, rirObjetivo: 2 },
+              { semana: 2, vueltas: 3, repeticiones: 8, segundos: null, rirObjetivo: 1 },
+            ],
+          },
+        ],
+        dias: [
+          {
+            id: 'dia-conc-1',
+            ocurrencias: [
+              {
+                id: 'oc-conc-1',
+                ejercicioId: ejId,
+                bloque: 'E1',
+                cargaKg: 50,
+              },
+            ],
+          },
+        ],
+      })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post(`/api/planes/${planV1Id}/publicar`)
+      .set('Cookie', profeAAuth.cookies)
+      .set('X-CSRF-Token', profeAAuth.csrfToken)
+      .send({
+        revisionEsperada: resGuardar.body.plan.revision,
+        fechaInicio: hoyArgentina,
+        semanas: 2,
+      })
+      .expect(200);
+
+    // --- DDD-02: Concurrencia Wellness + revisión + cierre en MySQL ---
+    const resIniciar = await request(app.getHttpServer())
+      .post('/api/mis-sesiones/iniciar')
+      .set('Cookie', alumnoAuth.cookies)
+      .set('X-CSRF-Token', alumnoAuth.csrfToken)
+      .send({ planId: planV1Id, diaPlanId: 'dia-conc-1', semana: 1 })
+      .expect(200);
+    const sesionId = resIniciar.body.sesion.id as string;
+    const revInicial = resIniciar.body.sesion.revision as number;
+
+    // Registrar Wellness con revisión actual -> debe incrementar revisión
+    const resWell = await request(app.getHttpServer())
+      .post(`/api/mis-sesiones/${sesionId}/wellness`)
+      .set('Cookie', alumnoAuth.cookies)
+      .set('X-CSRF-Token', alumnoAuth.csrfToken)
+      .send({
+        revisionEsperada: revInicial,
+        fatiga: 4,
+        calidadSueno: 4,
+        dolorMuscular: 4,
+        nivelEstres: 4,
+        estadoAnimico: 4,
+      })
+      .expect(200);
+    expect(resWell.body.sesion.revision).toBe(revInicial + 1);
+
+    // Reintentar con revisión obsoleta -> 409 CONFLICTO_REVISION_SESION
+    const resObsoleto = await request(app.getHttpServer())
+      .post(`/api/mis-sesiones/${sesionId}/wellness`)
+      .set('Cookie', alumnoAuth.cookies)
+      .set('X-CSRF-Token', alumnoAuth.csrfToken)
+      .send({
+        revisionEsperada: revInicial,
+        fatiga: 3,
+        calidadSueno: 3,
+        dolorMuscular: 3,
+        nivelEstres: 3,
+        estadoAnimico: 3,
+      })
+      .expect(409);
+    expect(resObsoleto.body.codigo).toBe('CONFLICTO_REVISION_SESION');
+
+    // Competencia real: cancelar vs actualizar Wellness en paralelo
+    const [resConcWell, resConcCancel] = await Promise.all([
+      request(app.getHttpServer())
+        .post(`/api/mis-sesiones/${sesionId}/wellness`)
+        .set('Cookie', alumnoAuth.cookies)
+        .set('X-CSRF-Token', alumnoAuth.csrfToken)
+        .send({
+          revisionEsperada: revInicial + 1,
+          fatiga: 5,
+          calidadSueno: 5,
+          dolorMuscular: 5,
+          nivelEstres: 5,
+          estadoAnimico: 5,
+        }),
+      request(app.getHttpServer())
+        .post(`/api/mis-sesiones/${sesionId}/cancelar`)
+        .set('Cookie', alumnoAuth.cookies)
+        .set('X-CSRF-Token', alumnoAuth.csrfToken)
+        .send({
+          revisionEsperada: revInicial + 1,
+          motivo: 'Molestia repentina',
+        }),
+    ]);
+
+    // Ninguna operación debe fallar con 500 (deadlock) y exactamente una gana sobre la revisión revInicial + 1
+    expect(resConcWell.status).not.toBe(500);
+    expect(resConcCancel.status).not.toBe(500);
+    const exitosas = [resConcWell, resConcCancel].filter((r) => r.status === 200);
+    const conflictos = [resConcWell, resConcCancel].filter((r) => r.status === 409);
+    expect(exitosas).toHaveLength(1);
+    expect(conflictos).toHaveLength(1);
+
+    // --- DDD-03: Concurrencia publicación v2 + modificar v1 + reasignar alumno sin deadlock ---
+    const resMod = await request(app.getHttpServer())
+      .post(`/api/planes/${planV1Id}/modificar`)
+      .set('Cookie', profeAAuth.cookies)
+      .set('X-CSRF-Token', profeAAuth.csrfToken)
+      .send({})
+      .expect(200);
+    const planV2Id = resMod.body.plan.id as string;
+    const revV2 = resMod.body.plan.revision as number;
+
+    const [resPubV2, resModV1, resReasig] = await Promise.all([
+      request(app.getHttpServer())
+        .post(`/api/planes/${planV2Id}/publicar`)
+        .set('Cookie', profeAAuth.cookies)
+        .set('X-CSRF-Token', profeAAuth.csrfToken)
+        .send({
+          revisionEsperada: revV2,
+          motivoActualizacion: 'Adaptación concurrente',
+        }),
+      request(app.getHttpServer())
+        .post(`/api/planes/${planV1Id}/modificar`)
+        .set('Cookie', profeAAuth.cookies)
+        .set('X-CSRF-Token', profeAAuth.csrfToken)
+        .send({}),
+      request(app.getHttpServer())
+        .post(`/api/administracion/alumnos/${alumnoId}/reasignaciones`)
+        .set('Cookie', adminAuth.cookies)
+        .set('X-CSRF-Token', adminAuth.csrfToken)
+        .send({ nuevoProfesorId: profeBId }),
+    ]);
+
+    // Cero deadlocks (ningún 500) y reasignación siempre exitosa
+    expect(resPubV2.status).not.toBe(500);
+    expect(resModV1.status).not.toBe(500);
+    expect(resReasig.status).toBe(200);
+    expect([200, 403]).toContain(resPubV2.status);
   });
 });

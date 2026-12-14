@@ -70,15 +70,15 @@ export class ReasignarAlumnoUseCase {
         throw new ErrorDominioAlumno('ALUMNO_NO_ENCONTRADO', 'El alumno indicado no existe.');
       }
 
-      // 3. Bloquear cuentas implicadas en orden lexicográfico estable de ID y luego bloquear el alumno (DOC-03-DOM §9)
+      // 3. Bloquear en jerarquía global: alumno -> cuentas ordenadas por ID (previene deadlocks con planes/sesiones)
       const cuentasParaBloquear = [
         actor.id,
         alumnoInicial.cuentaId,
         alumnoInicial.profesorResponsableId,
         destinoLimpio,
       ];
-      await ctx.bloquearCuentasEnOrden(cuentasParaBloquear);
       await ctx.bloquearAlumno(comando.alumnoId);
+      await ctx.bloquearCuentasEnOrden(cuentasParaBloquear);
 
       // 4. Recargar estado fresco tras adquirir los bloqueos
       const alumno = await ctx.repositorioAlumno.buscarPorId(comando.alumnoId);

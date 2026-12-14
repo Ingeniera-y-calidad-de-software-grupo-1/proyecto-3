@@ -116,6 +116,12 @@ export class RepositorioPlanMysql implements RepositorioPlan {
 
     await this.repoPlan.save(entidadPlan);
 
+    // Un plan publicado marcado como reemplazado conserva intactos sus días/ocurrencias/estructuras
+    // inmutables (que además pueden estar referenciados por sesiones históricas mediante FK RESTRICT).
+    if (plan.estaReemplazado) {
+      return;
+    }
+
     // Reemplazar días, ocurrencias y calentamiento del agregado preservando sus identificadores propios
     const diasPrevios = await this.repoDia.find({ where: { planId: plan.id } });
     if (diasPrevios.length > 0) {

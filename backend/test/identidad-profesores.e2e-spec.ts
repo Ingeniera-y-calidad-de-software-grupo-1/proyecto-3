@@ -2223,15 +2223,25 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
     expect(filaSerieCorregida[0].motivo_omision).toBeNull();
     expect(Number(filaSerieCorregida[0].carga_utilizada_kg)).toBe(80);
 
-    // MCA-07.3: Intentar finalizar cuando aún queda una serie PENDIENTE en Plancha debe fallar con mensaje específico
-    const resFalloPendiente = await request(app.getHttpServer())
+    // MCA-07.3: Intentar finalizar sin completar la valoración final de Plancha ni la encuesta Wellness
+    // debe rechazarse con FINALIZACION_SESION_INVALIDA y mantener la sesión EN_CURSO.
+    const resFalloIncompleta = await request(app.getHttpServer())
       .post(`/api/mis-sesiones/${sesion1Id}/finalizar`)
       .set('Cookie', sesionAlumno.cookies)
       .set('X-CSRF-Token', sesionAlumno.csrfToken)
       .send({ revisionEsperada: 3 })
       .expect(400);
-    expect(resFalloPendiente.body.codigo).toBe('FINALIZACION_SESION_INVALIDA');
-    expect(resFalloPendiente.body.mensaje).toMatch(/series pendientes/i);
+    expect(resFalloIncompleta.body.codigo).toBe('FINALIZACION_SESION_INVALIDA');
+    expect(resFalloIncompleta.body.mensaje).toMatch(/Plancha frontal/i);
+    expect(resFalloIncompleta.body.mensaje).toMatch(/Wellness/i);
+
+    const resSigueEnCurso = await request(app.getHttpServer())
+      .get('/api/mis-sesiones/en-curso')
+      .set('Cookie', sesionAlumno.cookies)
+      .expect(200);
+    expect(resSigueEnCurso.body.sesion.id).toBe(sesion1Id);
+    expect(resSigueEnCurso.body.sesion.estado).toBe('EN_CURSO');
+    expect(resSigueEnCurso.body.sesion.revision).toBe(3);
 
     // Reasignar el alumno a Profe 2 mientras la sesión está EN_CURSO (HU-13, MR-03, MR-18)
     await request(app.getHttpServer())
@@ -2249,6 +2259,22 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       'AlumnoPassword123',
     );
 
+    // Registrar encuesta Wellness obligatoria mediante API real (incrementa revisión 3 -> 4)
+    const resWellnessSesion1 = await request(app.getHttpServer())
+      .post(`/api/mis-sesiones/${sesion1Id}/wellness`)
+      .set('Cookie', sesionAlumnoPostVencimiento.cookies)
+      .set('X-CSRF-Token', sesionAlumnoPostVencimiento.csrfToken)
+      .send({
+        revisionEsperada: 3,
+        fatiga: 4,
+        calidadSueno: 4,
+        dolorMuscular: 4,
+        nivelEstres: 4,
+        estadoAnimico: 4,
+      })
+      .expect(200);
+    expect(resWellnessSesion1.body.sesion.revision).toBe(4);
+
     // MCA-06.5: La sesión que ya había sido iniciada cuando el plan era vigente PUEDE finalizarse tras vencer el plan.
     // Además enviamos una serie #2 en Plancha con cumplioObjetivo: false -> ROJO (y un color falso en el body que debe ser ignorado).
     const resFinalizar = await request(app.getHttpServer())
@@ -2256,7 +2282,7 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       .set('Cookie', sesionAlumnoPostVencimiento.cookies)
       .set('X-CSRF-Token', sesionAlumnoPostVencimiento.csrfToken)
       .send({
-        revisionEsperada: 3,
+        revisionEsperada: 4,
         semaforo: 'VERDE', // intento de inyección cliente ignorado por el backend (MR-14)
         ejercicios: [
           {
@@ -2289,7 +2315,7 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       .post(`/api/mis-sesiones/${sesion1Id}/finalizar`)
       .set('Cookie', sesionAlumnoPostVencimiento.cookies)
       .set('X-CSRF-Token', sesionAlumnoPostVencimiento.csrfToken)
-      .send({ revisionEsperada: 3 })
+      .send({ revisionEsperada: 4 })
       .expect(200);
 
     // Intentar editar o cancelar una sesión FINALIZADA se rechaza con 409 SESION_CERRADA_INMUTABLE
@@ -2297,7 +2323,7 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       .put(`/api/mis-sesiones/${sesion1Id}`)
       .set('Cookie', sesionAlumnoPostVencimiento.cookies)
       .set('X-CSRF-Token', sesionAlumnoPostVencimiento.csrfToken)
-      .send({ revisionEsperada: 4, ejercicios: [] })
+      .send({ revisionEsperada: 5, ejercicios: [] })
       .expect(409);
 
     await request(app.getHttpServer())
@@ -2728,7 +2754,7 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       .send({ fechaInicio: fechaHoy })
       .expect(200);
 
-    // 6. Iniciar y finalizar sesión con series realizadas (50 kg y 55 kg)
+    // 6. Iniciar sesión, completar Wellness obligatoria vía API real y finalizar con series realizadas (50 kg y 55 kg)
     const resSesion = await request(app.getHttpServer())
       .post('/api/mis-sesiones/iniciar')
       .set('Cookie', sesionAlumno.cookies)
@@ -2737,6 +2763,20 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       .expect(200);
     const sesionId = resSesion.body.sesion.id;
     const ocurrenciaId = resSesion.body.sesion.ejercicios[0].id;
+
+    await request(app.getHttpServer())
+      .post(`/api/mis-sesiones/${sesionId}/wellness`)
+      .set('Cookie', sesionAlumno.cookies)
+      .set('X-CSRF-Token', sesionAlumno.csrfToken)
+      .send({
+        revisionEsperada: resSesion.body.sesion.revision,
+        fatiga: 4,
+        calidadSueno: 4,
+        dolorMuscular: 4,
+        nivelEstres: 4,
+        estadoAnimico: 4,
+      })
+      .expect(200);
 
     await request(app.getHttpServer())
       .post(`/api/mis-sesiones/${sesionId}/finalizar`)
@@ -2785,7 +2825,7 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
     expect(resProfeEvol.body.estado).toBe('UN_PUNTO');
     expect(resProfeEvol.body.puntos[0].cargaMaximaKg).toBe(55);
 
-    // 9. Iniciar y finalizar una segunda sesión en la misma fecha con 60 kg -> Dos puntos independientes en la misma fecha (MCA-09.3)
+    // 9. Iniciar una segunda sesión en la misma fecha, completar Wellness vía API real y finalizar con 60 kg -> Dos puntos independientes en la misma fecha (MCA-09.3)
     const resSesion2 = await request(app.getHttpServer())
       .post('/api/mis-sesiones/iniciar')
       .set('Cookie', sesionAlumno.cookies)
@@ -2794,6 +2834,20 @@ describe('Integración HTTP + MySQL en base exclusiva de pruebas (HU-01, HU-02, 
       .expect(200);
     const sesion2Id = resSesion2.body.sesion.id;
     const ocurrencia2Id = resSesion2.body.sesion.ejercicios[0].id;
+
+    await request(app.getHttpServer())
+      .post(`/api/mis-sesiones/${sesion2Id}/wellness`)
+      .set('Cookie', sesionAlumno.cookies)
+      .set('X-CSRF-Token', sesionAlumno.csrfToken)
+      .send({
+        revisionEsperada: resSesion2.body.sesion.revision,
+        fatiga: 4,
+        calidadSueno: 4,
+        dolorMuscular: 4,
+        nivelEstres: 4,
+        estadoAnimico: 4,
+      })
+      .expect(200);
 
     await request(app.getHttpServer())
       .post(`/api/mis-sesiones/${sesion2Id}/finalizar`)

@@ -91,6 +91,7 @@ describe('Funcionalidad Encuesta de Bienestar (Wellness) — McLean et al. (2010
 
   const sesionConWellness: VistaDetalleSesionDto = {
     ...sesionSinWellness,
+    revision: 2,
     wellness: {
       fatiga: 4,
       fatigaTexto: 'Baja',
@@ -151,6 +152,7 @@ describe('Funcionalidad Encuesta de Bienestar (Wellness) — McLean et al. (2010
     await user.click(btnConfirmar);
 
     expect(apiIdentidad.registrarWellnessSesion).toHaveBeenCalledWith('sesion-test-1', {
+      revisionEsperada: 1,
       fatiga: 4,
       calidadSueno: 5,
       dolorMuscular: 4,

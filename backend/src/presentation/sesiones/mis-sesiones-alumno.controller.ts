@@ -43,6 +43,7 @@ export interface IniciarEntrenamientoBodyDto {
 }
 
 export interface RegistrarWellnessBodyDto {
+  revisionEsperada?: number;
   fatiga: number;
   calidadSueno: number;
   dolorMuscular: number;
@@ -129,6 +130,7 @@ export class MisSesionesAlumnoController {
     const sesion = await this.registrarEncuestaWellnessUseCase.ejecutar({
       cuentaAlumnoAutenticadoId: cuentaAlumnoId,
       sesionId,
+      revisionEsperada: body?.revisionEsperada,
       fatiga: Number(body?.fatiga),
       calidadSueno: Number(body?.calidadSueno),
       dolorMuscular: Number(body?.dolorMuscular),

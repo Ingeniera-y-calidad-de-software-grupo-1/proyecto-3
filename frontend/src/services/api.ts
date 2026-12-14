@@ -903,7 +903,7 @@ export const apiIdentidad = {
 
   async registrarWellnessSesion(
     sesionId: string,
-    datos: DatosEntradaWellnessDto,
+    datos: DatosEntradaWellnessDto & { revisionEsperada?: number },
   ): Promise<{ sesion: VistaDetalleSesionDto }> {
     return solicitarJson<{ sesion: VistaDetalleSesionDto }>(
       `/api/mis-sesiones/${encodeURIComponent(sesionId)}/wellness`,

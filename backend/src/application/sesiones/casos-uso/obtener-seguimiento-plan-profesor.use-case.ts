@@ -6,16 +6,15 @@ import { ErrorDominioPlan } from '../../../domain/planes/errores-plan';
 import { EstadoPlan } from '../../../domain/planes/estado-plan.enum';
 import { ModalidadPlan } from '../../../domain/planes/modalidad-plan.enum';
 import { RepositorioPlan } from '../../../domain/planes/repositorio-plan.interface';
+import {
+  DerivadorEstadoDiasPlan,
+  VistaEstadoDiaPlan,
+} from '../../../domain/sesiones/derivador-estado-dias-plan.service';
 import { ErrorDominioSesion } from '../../../domain/sesiones/errores-sesion';
-import { EstadoSesion } from '../../../domain/sesiones/estado-sesion.enum';
 import {
   RepositorioSesionEntrenamiento,
   VistaResumenSesion,
 } from '../../../domain/sesiones/repositorio-sesion-entrenamiento.interface';
-import {
-  EstadoDiaPlanAlumno,
-  VistaEstadoDiaPlanAlumno,
-} from './obtener-estado-dias-plan-alumno.use-case';
 
 export interface ConsultaSeguimientoPlanProfesor {
   profesorAutenticadoId: string;
@@ -34,7 +33,7 @@ export interface ResultadoSeguimientoPlanProfesor {
   semana: number | null;
   diasTotales: number;
   diasRealizados: number;
-  dias: VistaEstadoDiaPlanAlumno[];
+  dias: VistaEstadoDiaPlan[];
   sesiones: VistaResumenSesion[];
 }
 
@@ -120,36 +119,10 @@ export class ObtenerSeguimientoPlanProfesorUseCase {
         )
       : [];
 
-    const dias: VistaEstadoDiaPlanAlumno[] = [...plan.dias]
-      .sort((a, b) => a.orden - b.orden)
-      .map((dia) => {
-        const sesionesDia = sesiones.filter((s) => s.diaPlanId === dia.id);
-        const enCurso = sesionesDia.find((s) => s.estado === EstadoSesion.EN_CURSO) ?? null;
-        const finalizadas = sesionesDia.filter((s) => s.estado === EstadoSesion.FINALIZADA);
-        const ultimaFinalizada = finalizadas[0] ?? null;
-
-        let estado: EstadoDiaPlanAlumno = 'SIN_REALIZAR';
-        if (enCurso) {
-          estado = 'EN_CURSO';
-        } else if (finalizadas.length > 0) {
-          estado = 'REALIZADO';
-        }
-
-        return {
-          diaPlanId: dia.id,
-          orden: dia.orden,
-          etiqueta: dia.etiqueta,
-          estado,
-          sesionEnCursoId: enCurso ? enCurso.id : null,
-          ultimaSesionFinalizadaId: ultimaFinalizada ? ultimaFinalizada.id : null,
-          ultimaSesionFinalizadaEn: ultimaFinalizada
-            ? (ultimaFinalizada.cerradaEn ?? ultimaFinalizada.iniciadaEn)
-            : null,
-          cantidadFinalizadas: finalizadas.length,
-        };
-      });
-
-    const diasRealizados = dias.filter((d) => d.cantidadFinalizadas > 0).length;
+    const { diasTotales, diasRealizados, dias } = DerivadorEstadoDiasPlan.derivar(
+      plan.dias,
+      sesiones,
+    );
 
     return {
       alumnoId: alumno.id,
@@ -159,7 +132,7 @@ export class ObtenerSeguimientoPlanProfesorUseCase {
       modalidad: plan.modalidad,
       semanasPlan,
       semana: semanaEfectiva,
-      diasTotales: dias.length,
+      diasTotales,
       diasRealizados,
       dias,
       sesiones,

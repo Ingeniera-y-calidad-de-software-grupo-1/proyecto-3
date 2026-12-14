@@ -12,6 +12,7 @@ import { UnidadDeTrabajo } from '../../identidad/contratos/unidad-de-trabajo.int
 export interface ComandoRegistrarEncuestaWellness {
   cuentaAlumnoAutenticadoId: string;
   sesionId: string;
+  revisionEsperada?: number;
   fatiga: number;
   calidadSueno: number;
   dolorMuscular: number;
@@ -27,6 +28,18 @@ export class RegistrarEncuestaWellnessUseCase {
 
   public async ejecutar(comando: ComandoRegistrarEncuestaWellness): Promise<VistaDetalleSesion> {
     return this.unidadDeTrabajo.ejecutarEnTransaccion(async (ctx) => {
+      const sesionPreliminar = await ctx.repositorioSesionEntrenamiento.buscarPorId(
+        comando.sesionId,
+      );
+      if (!sesionPreliminar) {
+        throw new ErrorDominioSesion('SESION_NO_ENCONTRADA', 'La sesión solicitada no existe.');
+      }
+
+      // Jerarquía global de bloqueos: alumno -> cuentas -> sesión (previene deadlocks y carreras)
+      await ctx.bloquearAlumno(sesionPreliminar.alumnoId);
+      await ctx.bloquearCuentasEnOrden([comando.cuentaAlumnoAutenticadoId]);
+      await ctx.bloquearSesionEntrenamiento(comando.sesionId);
+
       const cuenta = await ctx.repositorioCuenta.buscarPorId(comando.cuentaAlumnoAutenticadoId);
       if (!cuenta || !cuenta.estaActiva()) {
         throw new ErrorDominioIdentidad('NO_AUTORIZADO', 'Cuenta autenticada no activa.');
@@ -58,16 +71,20 @@ export class RegistrarEncuestaWellnessUseCase {
         );
       }
 
+      const instanteActual = this.relojSistema.ahora();
       const encuesta = EncuestaWellness.crear({
         fatiga: comando.fatiga,
         calidadSueno: comando.calidadSueno,
         dolorMuscular: comando.dolorMuscular,
         nivelEstres: comando.nivelEstres,
         estadoAnimico: comando.estadoAnimico,
-        registradaEn: this.relojSistema.ahora(),
+        registradaEn: instanteActual,
       });
 
-      sesion.registrarWellness(encuesta);
+      sesion.registrarWellness(encuesta, {
+        revisionEsperada: comando.revisionEsperada,
+        fechaActualizacion: instanteActual,
+      });
 
       await ctx.repositorioSesionEntrenamiento.guardar(sesion);
 

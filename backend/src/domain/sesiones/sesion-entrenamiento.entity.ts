@@ -375,10 +375,12 @@ export class SesionEntrenamiento {
   }
 
   /**
-   * Finaliza la sesión verificando las reglas de MR-13 y MCA-07.3:
-   * - Cero series en estado PENDIENTE.
-   * - Al menos una serie REALIZADA en toda la sesión.
-   * - PercepcionEsfuerzo informada en cada EjercicioEnSesion que tenga al menos una serie REALIZADA.
+   * Finaliza la sesión verificando las reglas vigentes del flujo simplificado y compatibilidad histórica:
+   * - Encuesta de bienestar (Wellness) previa al entrenamiento registrada.
+   * - Valoración final (`PercepcionEsfuerzo`: FACIL, ADECUADA, DIFICIL o NO_COMPLETADO) informada en
+   *   cada ocurrencia de ejercicio principal (excepto compatibilidad histórica cuando todas sus series
+   *   fueron omitidas sin percepción).
+   * - No exige series registradas (`PENDIENTE` está permitido en el flujo simplificado).
    *
    * Es idempotente si la sesión ya se encuentra FINALIZADA (retorna false).
    */
@@ -681,15 +683,22 @@ export class SesionEntrenamiento {
     return this._wellness;
   }
 
-  public registrarWellness(wellness: EncuestaWellness): void {
+  public registrarWellness(
+    wellness: EncuestaWellness,
+    opciones?: { revisionEsperada?: number; fechaActualizacion?: Date },
+  ): void {
     if (this._estado !== EstadoSesion.EN_CURSO) {
       throw new ErrorDominioSesion(
         'SESION_CERRADA_INMUTABLE',
         'Solo se puede registrar la encuesta Wellness en una sesión en curso.',
       );
     }
+    if (opciones?.revisionEsperada !== undefined) {
+      this.verificarRevisionEsperada(opciones.revisionEsperada);
+    }
     this._wellness = wellness;
-    this._actualizadaEn = new Date();
+    this._revision += 1;
+    this._actualizadaEn = opciones?.fechaActualizacion ?? wellness.registradaEn;
   }
 
   public get iniciadaEn(): Date {

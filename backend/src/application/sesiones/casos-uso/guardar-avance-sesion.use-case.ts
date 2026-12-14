@@ -29,7 +29,21 @@ export class GuardarAvanceSesionUseCase {
 
   public async ejecutar(comando: ComandoGuardarAvanceSesion): Promise<VistaDetalleSesion> {
     return this.unidadDeTrabajo.ejecutarEnTransaccion(async (ctx) => {
+      const sesionPreliminar = await ctx.repositorioSesionEntrenamiento.buscarPorId(
+        comando.sesionId,
+      );
+      if (!sesionPreliminar) {
+        throw new ErrorDominioSesion(
+          'SESION_NO_ENCONTRADA',
+          'La sesión de entrenamiento solicitada no existe.',
+        );
+      }
+
+      // Jerarquía global de bloqueos: alumno -> cuentas -> sesión
+      await ctx.bloquearAlumno(sesionPreliminar.alumnoId);
+      await ctx.bloquearCuentasEnOrden([comando.cuentaAlumnoAutenticadoId]);
       await ctx.bloquearSesionEntrenamiento(comando.sesionId);
+
       const sesion = await ctx.repositorioSesionEntrenamiento.buscarPorId(comando.sesionId);
       if (!sesion) {
         throw new ErrorDominioSesion(
@@ -37,9 +51,6 @@ export class GuardarAvanceSesionUseCase {
           'La sesión de entrenamiento solicitada no existe.',
         );
       }
-
-      await ctx.bloquearAlumno(sesion.alumnoId);
-      await ctx.bloquearCuentasEnOrden([comando.cuentaAlumnoAutenticadoId]);
 
       const cuenta = await ctx.repositorioCuenta.buscarPorId(comando.cuentaAlumnoAutenticadoId);
       if (!cuenta || !cuenta.estaActiva()) {

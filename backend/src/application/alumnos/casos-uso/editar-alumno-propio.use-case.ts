@@ -29,8 +29,14 @@ export class EditarAlumnoPropioUseCase {
     const nuevoCorreo = CorreoElectronico.crear(comando.correo);
 
     return this.unidadDeTrabajo.ejecutarEnTransaccion(async (ctx) => {
-      await ctx.bloquearCuentasEnOrden([comando.profesorAutenticadoId]);
+      const alumnoInicial = await ctx.repositorioAlumno.buscarPorId(comando.alumnoId);
+
+      // Jerarquía global de bloqueos: alumno -> cuentas ordenadas por ID
       await ctx.bloquearAlumno(comando.alumnoId);
+      const cuentasABloquear = alumnoInicial
+        ? [comando.profesorAutenticadoId, alumnoInicial.cuentaId]
+        : [comando.profesorAutenticadoId];
+      await ctx.bloquearCuentasEnOrden(cuentasABloquear);
 
       const actor = await ctx.repositorioCuenta.buscarPorId(comando.profesorAutenticadoId);
       if (!actor || !actor.estaActiva()) {
@@ -55,7 +61,6 @@ export class EditarAlumnoPropioUseCase {
         );
       }
 
-      await ctx.bloquearCuentasEnOrden([alumno.cuentaId]);
       const cuentaAlumno = await ctx.repositorioCuenta.buscarPorId(alumno.cuentaId);
       if (!cuentaAlumno || cuentaAlumno.rol !== RolCuenta.ALUMNO) {
         throw new ErrorDominioAlumno('ALUMNO_NO_ENCONTRADO', 'La cuenta del alumno no existe.');
