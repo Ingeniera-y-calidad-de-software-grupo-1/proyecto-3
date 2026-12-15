@@ -141,12 +141,23 @@ export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
     setConfirmacionEstado(null);
   };
 
-  const cancelarEdicionProfesor = () => {
+  const cancelarEdicionProfesor = useCallback(() => {
     setProfesorEnEdicion(null);
     setNombreEdicionProfesor('');
     setCorreoEdicionProfesor('');
     setMensajeEditarProfesor(null);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!profesorEnEdicion) return;
+    const manejarKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !guardandoEdicionProfesor) {
+        cancelarEdicionProfesor();
+      }
+    };
+    window.addEventListener('keydown', manejarKeyDown);
+    return () => window.removeEventListener('keydown', manejarKeyDown);
+  }, [profesorEnEdicion, guardandoEdicionProfesor, cancelarEdicionProfesor]);
 
   const manejarGuardarEdicionProfesor = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -380,79 +391,6 @@ export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
               {creandoProfesor ? 'Registrando...' : 'Crear profesor'}
             </button>
           </form>
-
-          {profesorEnEdicion && (
-            <form
-              onSubmit={manejarGuardarEdicionProfesor}
-              className="card form-stack edit-card"
-              noValidate
-              data-testid="edit-profesor-form"
-            >
-              <div className="card-heading-group">
-                <div className="list-header">
-                  <h2>Editar identidad del profesor</h2>
-                  <span className="status-pill pill-info">Edición</span>
-                </div>
-                <p className="card-helper">
-                  Modificando datos de <strong>{profesorEnEdicion.nombre}</strong>.
-                </p>
-              </div>
-
-              {mensajeEditarProfesor && (
-                <div
-                  className={`alert alert-${mensajeEditarProfesor.tipo}`}
-                  role="alert"
-                  data-testid="edit-profesor-error"
-                >
-                  {mensajeEditarProfesor.texto}
-                </div>
-              )}
-
-              <div className="form-field">
-                <label htmlFor="editar-profesor-nombre">Nombre completo</label>
-                <input
-                  id="editar-profesor-nombre"
-                  type="text"
-                  value={nombreEdicionProfesor}
-                  onChange={(e) => setNombreEdicionProfesor(e.target.value)}
-                  disabled={guardandoEdicionProfesor}
-                  required
-                />
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="editar-profesor-correo">Correo electrónico</label>
-                <input
-                  id="editar-profesor-correo"
-                  type="email"
-                  value={correoEdicionProfesor}
-                  onChange={(e) => setCorreoEdicionProfesor(e.target.value)}
-                  disabled={guardandoEdicionProfesor}
-                  required
-                />
-              </div>
-
-              <div className="form-actions">
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={guardandoEdicionProfesor}
-                  data-testid="save-profesor-submit"
-                >
-                  {guardandoEdicionProfesor ? 'Guardando...' : 'Guardar cambios'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={cancelarEdicionProfesor}
-                  disabled={guardandoEdicionProfesor}
-                  data-testid="cancel-edit-profesor"
-                >
-                  Cancelar
-                </button>
-              </div>
-            </form>
-          )}
         </div>
 
         <div className="card list-card">
@@ -556,6 +494,106 @@ export const AdminProfesoresSection: React.FC<AdminProfesoresSectionProps> = ({
           )}
         </div>
       </div>
+
+      {profesorEnEdicion && (
+        <div
+          className="catalog-modal-backdrop plan-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="heading-editar-profesor"
+          onClick={() => {
+            if (!guardandoEdicionProfesor) {
+              cancelarEdicionProfesor();
+            }
+          }}
+          data-testid="modal-backdrop-editar-profesor"
+        >
+          <form
+            onSubmit={manejarGuardarEdicionProfesor}
+            className="catalog-modal-card card form-stack edit-card"
+            style={{ maxWidth: '520px' }}
+            onClick={(e) => e.stopPropagation()}
+            noValidate
+            data-testid="edit-profesor-form"
+          >
+            <div className="list-header catalog-modal-header">
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <h2 id="heading-editar-profesor">Editar identidad del profesor</h2>
+                  <span className="status-pill pill-info">Edición</span>
+                </div>
+                <p className="card-helper">
+                  Modificando datos de <strong>{profesorEnEdicion.nombre}</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={cancelarEdicionProfesor}
+                disabled={guardandoEdicionProfesor}
+                aria-label="Cerrar ventana de edición"
+                data-testid="close-edit-profesor-modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            {mensajeEditarProfesor && (
+              <div
+                className={`alert alert-${mensajeEditarProfesor.tipo}`}
+                role="alert"
+                data-testid="edit-profesor-error"
+              >
+                {mensajeEditarProfesor.texto}
+              </div>
+            )}
+
+            <div className="form-field">
+              <label htmlFor="editar-profesor-nombre">Nombre completo</label>
+              <input
+                id="editar-profesor-nombre"
+                type="text"
+                value={nombreEdicionProfesor}
+                onChange={(e) => setNombreEdicionProfesor(e.target.value)}
+                disabled={guardandoEdicionProfesor}
+                required
+              />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="editar-profesor-correo">Correo electrónico</label>
+              <input
+                id="editar-profesor-correo"
+                type="email"
+                value={correoEdicionProfesor}
+                onChange={(e) => setCorreoEdicionProfesor(e.target.value)}
+                disabled={guardandoEdicionProfesor}
+                required
+              />
+            </div>
+
+            <div className="form-actions">
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={guardandoEdicionProfesor}
+                data-testid="save-profesor-submit"
+              >
+                {guardandoEdicionProfesor ? 'Guardando...' : 'Guardar cambios'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={cancelarEdicionProfesor}
+                disabled={guardandoEdicionProfesor}
+                data-testid="cancel-edit-profesor"
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </section>
   );
 };
