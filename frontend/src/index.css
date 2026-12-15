@@ -132,97 +132,21 @@ a:hover {
   border: 1px solid rgba(147, 197, 253, 0.35);
 }
 
-.login-stage {
-  width: 100%;
-  max-width: 920px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
-  gap: 2rem;
-  align-items: center;
-}
-
-.login-brand-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  color: #f8fafc;
-  padding: 1rem 0.5rem;
-  min-width: 0;
-}
-
-.login-brand-top {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.login-brand-kicker {
-  font-family: var(--font-display);
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: #93c5fd;
-  margin-bottom: 0.2rem;
-}
-
-.login-brand-name {
-  font-family: var(--font-display);
-  font-size: 1.45rem;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
-  color: #ffffff;
-}
-
-.login-brand-highlights {
-  display: flex;
-  flex-direction: column;
-  gap: 1.15rem;
-}
-
-.login-brand-lead {
-  font-size: 0.98rem;
-  line-height: 1.6;
-  color: #cbd5e1;
-  max-width: 42ch;
-}
-
-.login-feature-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.login-feature-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.7rem;
-  font-size: 0.9rem;
-  color: #e2e8f0;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 0.75rem;
-  padding: 0.7rem 0.9rem;
-}
-
-.login-feature-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  background: #60a5fa;
-  box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.18);
-  margin-top: 0.42rem;
-  flex-shrink: 0;
-}
-
 .login-container {
   width: 100%;
   max-width: 440px;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.login-card-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.35rem;
 }
 
 .login-card {
@@ -279,18 +203,17 @@ a:hover {
   position: sticky;
   top: 0;
   z-index: 900;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 3px solid var(--ink-dark);
   border-bottom: 1px solid var(--surface-border);
   box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.14);
-  padding: 0.75rem 1.5rem;
-  display: flex;
+  padding: 0.65rem 1.5rem;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.85rem 1.25rem;
-  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
 }
 
 .topbar-brand {
@@ -298,6 +221,7 @@ a:hover {
   align-items: center;
   gap: 0.7rem;
   min-width: 0;
+  justify-self: start;
 }
 
 .brand-emblem {
@@ -341,6 +265,8 @@ a:hover {
 .topbar-nav {
   display: flex;
   align-items: center;
+  justify-content: center;
+  justify-self: center;
   gap: 0.3rem;
   flex-wrap: wrap;
   background: #edf2f8;
@@ -386,45 +312,217 @@ a:hover {
 }
 
 .topbar-user {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.user-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem 0.65rem;
-  background: var(--surface-elevated);
-  border: 1px solid var(--surface-elevated-border);
-  border-radius: 9999px;
+  justify-self: end;
   min-width: 0;
 }
 
+.user-menu-trigger {
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.32rem 0.65rem 0.32rem 0.38rem;
+  min-height: 44px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-elevated-border);
+  border-radius: 9999px;
+  color: var(--text-primary);
+  cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.user-menu-trigger:hover,
+.user-menu-trigger.is-open {
+  background: #ffffff;
+  border-color: #93c5fd;
+  box-shadow: 0 4px 12px -6px rgba(37, 99, 235, 0.35);
+}
+
+.user-menu-trigger:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.user-menu-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: var(--banner-bg);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.user-menu-avatar-lg {
+  width: 40px;
+  height: 40px;
+  font-size: 0.88rem;
+}
+
+.user-menu-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
+  min-width: 0;
+  text-align: left;
+}
+
 .user-name {
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.15;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 180px;
+  max-width: 160px;
 }
 
 .role-badge {
   font-family: var(--font-display);
-  font-size: 0.7rem;
+  font-size: 0.64rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 0.18rem 0.58rem;
+  line-height: 1.1;
+  padding: 0.12rem 0.48rem;
   border-radius: 9999px;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   color: #1d4ed8;
   flex-shrink: 0;
+}
+
+.user-menu-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.user-menu-trigger.is-open .user-menu-chevron {
+  transform: rotate(180deg);
+  color: var(--primary);
+}
+
+.user-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: min(280px, calc(100vw - 1.5rem));
+  background: #ffffff;
+  border: 1px solid var(--surface-border);
+  border-radius: 0.9rem;
+  box-shadow:
+    0 20px 38px -14px rgba(15, 23, 42, 0.25),
+    0 4px 12px -4px rgba(15, 23, 42, 0.08);
+  z-index: 1100;
+  overflow: hidden;
+}
+
+.user-menu-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--surface-elevated);
+}
+
+.user-menu-header-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.user-menu-header-name {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.user-menu-header-email {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.user-menu-divider {
+  height: 1px;
+  background: var(--surface-elevated-border);
+}
+
+.user-menu-actions {
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem;
+  gap: 0.15rem;
+}
+
+.user-menu-item {
+  font-family: inherit;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  min-height: 42px;
+  border: none;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.user-menu-item:hover {
+  background: var(--surface-elevated);
+}
+
+.user-menu-item.is-active {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.user-menu-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.user-menu-item-logout {
+  color: #b91c1c;
+}
+
+.user-menu-item-logout:hover {
+  background: #fef2f2;
+  color: #991b1b;
 }
 
 /* Contenido principal */
@@ -1240,11 +1338,17 @@ h3 {
   cursor: not-allowed;
 }
 
-/* Etapa 4A: Tarjetas de Mis Alumnos y Catálogo de Ejercicios */
+/* Etapa 4A / 6: Tarjetas de Mis Alumnos y Catálogo de Ejercicios */
 .alumno-card-item {
   flex-direction: column;
   align-items: stretch;
-  gap: 0.9rem;
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+
+.alumno-card-item .entity-identity-row {
+  flex: 0 0 auto;
+  width: 100%;
 }
 
 .alumno-card-actions {
@@ -1589,27 +1693,14 @@ h3 {
     grid-template-columns: 1fr;
   }
 
-  .login-stage {
-    grid-template-columns: 1fr;
-    max-width: 460px;
-    gap: 1.15rem;
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.65rem;
   }
 
-  .login-brand-panel {
-    padding: 0;
-    gap: 0.75rem;
-  }
-
-  .login-brand-highlights {
-    display: none;
-  }
-
-  .login-brand-name {
-    font-size: 1.15rem;
-  }
-
-  .login-container {
-    max-width: 100%;
+  .topbar-nav {
+    grid-column: 1 / -1;
+    width: 100%;
   }
 }
 
@@ -1617,8 +1708,8 @@ h3 {
   /* En móvil la topbar deja de ser sticky para no ocupar altura fija al scrollear */
   .topbar {
     position: static;
-    padding: 0.75rem 1rem;
-    gap: 0.65rem;
+    padding: 0.7rem 1rem;
+    gap: 0.6rem;
   }
 
   .brand-emblem {
@@ -1627,7 +1718,7 @@ h3 {
   }
 
   .brand-title {
-    font-size: 0.92rem;
+    font-size: 0.9rem;
   }
 
   .brand-tagline {
@@ -1666,12 +1757,18 @@ h3 {
   }
 
   .topbar {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 0.7rem 0.85rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0.65rem 0.8rem;
+    gap: 0.55rem 0.5rem;
+  }
+
+  .brand-title {
+    font-size: 0.82rem;
+    line-height: 1.18;
   }
 
   .topbar-nav {
+    grid-column: 1 / -1;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
@@ -1681,26 +1778,36 @@ h3 {
   .nav-tab {
     width: 100%;
     text-align: center;
-    padding: 0.45rem 0.5rem;
+    padding: 0.45rem 0.45rem;
     font-size: 0.82rem;
     min-height: 40px;
     line-height: 1.2;
   }
 
   .topbar-user {
-    justify-content: space-between;
-    width: 100%;
-    padding-top: 0.35rem;
-    border-top: 1px solid #e2e8f0;
+    justify-self: end;
   }
 
-  .user-meta {
-    flex: 1 1 auto;
-    justify-content: flex-start;
+  .user-menu-trigger {
+    padding: 0.25rem 0.45rem 0.25rem 0.28rem;
+    gap: 0.4rem;
+    min-height: 42px;
+  }
+
+  .user-menu-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 0.7rem;
   }
 
   .user-name {
-    max-width: 135px;
+    font-size: 0.78rem;
+    max-width: 96px;
+  }
+
+  .role-badge {
+    font-size: 0.58rem;
+    padding: 0.1rem 0.38rem;
   }
 
   .btn-sm {
@@ -1726,25 +1833,17 @@ h3 {
 @media (max-width: 480px) {
   .app-shell.centered-shell {
     padding: 1.25rem 0.9rem;
-    justify-content: flex-start;
+    justify-content: center;
   }
 
   .auth-shell {
-    padding-top: 1.75rem;
-    padding-bottom: 2rem;
-  }
-
-  .login-stage {
-    gap: 1rem;
+    padding-top: 1.5rem;
+    padding-bottom: 1.5rem;
   }
 
   .brand-emblem-lg {
     width: 42px;
     height: 42px;
-  }
-
-  .login-brand-name {
-    font-size: 1.02rem;
   }
 
   .login-card,
@@ -4634,7 +4733,9 @@ h3 {
 
 /* Pantalla de inicio del alumno */
 .alumno-welcome-card {
+  width: 100%;
   max-width: 720px;
+  margin-inline: auto;
   border-top: 3px solid var(--primary);
 }
 
@@ -5056,5 +5157,178 @@ h3 {
 
   .evolucion-serie-chip {
     font-size: 0.8rem;
+  }
+}
+
+/* ==========================================================================
+   Etapa 6 — Acordeón desplegable por día en Estructura completa del plan
+   ========================================================================== */
+
+.plan-dias-accordion-list {
+  gap: 0.75rem;
+}
+
+.plan-dia-accordion-card {
+  padding: 0;
+  overflow: hidden;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.plan-dia-accordion-card.is-open {
+  border-color: #93c5fd;
+  box-shadow: 0 10px 24px -16px rgba(37, 99, 235, 0.28);
+}
+
+.plan-dia-accordion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem 0.55rem 0.55rem;
+  background: #ffffff;
+}
+
+.plan-dia-accordion-card.is-open .plan-dia-accordion-header {
+  background: var(--surface-elevated);
+  border-bottom: 1px solid var(--surface-elevated-border);
+}
+
+.plan-dia-accordion-trigger {
+  font-family: inherit;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0.5rem;
+  min-height: 48px;
+  background: transparent;
+  border: none;
+  border-radius: 0.65rem;
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.plan-dia-accordion-trigger:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.plan-dia-accordion-trigger:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.plan-dia-accordion-chevron-wrap {
+  width: 32px;
+  height: 32px;
+  border-radius: 0.55rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-elevated-border);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.plan-dia-accordion-card.is-open .plan-dia-accordion-chevron-wrap {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: var(--primary);
+}
+
+.plan-dia-accordion-chevron {
+  transition: transform 0.2s ease;
+}
+
+.plan-dia-accordion-card.is-open .plan-dia-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+.plan-dia-accordion-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.plan-dia-accordion-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.plan-dia-accordion-title-row h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.plan-dia-accordion-hint {
+  font-size: 0.78rem;
+  margin: 0;
+}
+
+.plan-dia-accordion-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.plan-dia-accordion-body {
+  padding: 0.95rem 1.05rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  background: #ffffff;
+}
+
+.plan-dia-accordion-bloques {
+  gap: 0.75rem;
+}
+
+.plan-dia-accordion-bloque-card {
+  background: var(--surface-elevated);
+  padding: 0.85rem;
+  border: 1px solid var(--surface-elevated-border);
+  box-shadow: none;
+}
+
+@media (max-width: 540px) {
+  .plan-dia-accordion-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem 0.7rem;
+  }
+
+  .plan-dia-accordion-trigger {
+    padding: 0.35rem 0.25rem;
+  }
+
+  .plan-dia-accordion-actions {
+    width: 100%;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--surface-elevated-border);
+  }
+
+  .plan-dia-accordion-actions .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .plan-dia-accordion-body {
+    padding: 0.8rem 0.75rem 0.9rem;
   }
 }
