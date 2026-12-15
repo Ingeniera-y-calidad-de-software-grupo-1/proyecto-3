@@ -20,7 +20,9 @@
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/infrastructure/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/infrastructure/database/data-source.ts",
     "migration:show": "typeorm-ts-node-commonjs migration:show -d src/infrastructure/database/data-source.ts",
-    "admin:init": "ts-node src/infrastructure/identidad/cli/init-admin.ts"
+    "migration:run:prod": "node dist/infrastructure/database/cli/run-migrations.js",
+    "admin:init": "ts-node src/infrastructure/identidad/cli/init-admin.ts",
+    "admin:init:prod": "node dist/infrastructure/identidad/cli/init-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.11",

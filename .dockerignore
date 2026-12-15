@@ -1,0 +1,28 @@
+# Control de versiones y dependencias locales
+.git
+.gitignore
+node_modules
+**/node_modules
+**/dist
+**/coverage
+
+# Secretos y archivos de entorno locales (nunca copiar en la imagen)
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+*.crt
+
+# Documentación, auditorías y archivos no necesarios en runtime
+docs
+README.md
+docker-compose.yml
+*.docx
+*.pdf
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.vscode
+.idea
